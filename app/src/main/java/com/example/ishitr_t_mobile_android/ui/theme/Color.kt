@@ -2,10 +2,18 @@ package com.example.ishitr_t_mobile_android.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val Purple80 = Color(0xFFD0BCFF)
-val PurpleGrey80 = Color(0xFFCCC2DC)
-val Pink80 = Color(0xFFEFB8C8)
+internal val DarkBackground = Color(0xFF1A1A1A)
+internal val DarkSurface = Color(0xFF2A2A2A)
+internal val TextPrimary = Color(0xFFFFFFFF)
+internal val TextSecondary = Color(0xFF888888)
+internal val OutlineColor = Color(0xFF3A3A3A)
 
-val Purple40 = Color(0xFF6650a4)
-val PurpleGrey40 = Color(0xFF625b71)
-val Pink40 = Color(0xFF7D5260)
+internal val YellowPrimary = Color(0xFFFFDD2D)
+internal val MintSecondary = Color(0xFF4ECDC4)
+internal val CoralTertiary = Color(0xFFFF6B6B)
+
+internal val DarkOnYellow = Color(0xFF1A1A1A)
+
+internal val ErrorMain = Color(0xFFFF453A)
+internal val ErrorContainer = Color(0xFF3A2020)
+

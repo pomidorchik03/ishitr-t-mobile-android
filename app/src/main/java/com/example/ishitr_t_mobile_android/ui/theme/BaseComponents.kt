@@ -1,0 +1,959 @@
+package com.example.ishitr_t_mobile_android.ui.theme
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+
+enum class UserRole(val title: String) {
+    OWNER(title = "Владелец"),
+    CLIENT(title = "Участник");
+
+    val isOwner: Boolean
+        get() = this == OWNER
+}
+
+
+
+@Composable
+fun TMobileRoleSwitcherBar(
+    currentRole: UserRole,
+    onRoleSelected: (UserRole) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val roles = UserRole.entries
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(
+                horizontal = AppTheme.dimensions.screenPaddingHorizontal,
+                vertical = 6.dp
+            ),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "РЕЖИМ ПРОСМОТРА (РОЛЬ):",
+            style = AppTheme.typography.cardOverline,
+            color = AppTheme.colorScheme.onSurfaceVariant
+        )
+        TMobileSegmentedPillToggle(
+            options = roles.map { it.title },
+            selectedIndex = roles.indexOf(currentRole),
+            onOptionSelected = { index -> onRoleSelected(roles[index]) },
+            height = 32.dp,
+            useEqualWeight = false
+        )
+    }
+}
+
+/**
+ * 1. Универсальный TMobileTopBar с поддержкой аватарок и кнопки действия (для главного экрана).
+ */
+@Composable
+fun TMobileTopBar(
+    title: String,
+    avatarLetter: String,
+    onProfileClick: () -> Unit,
+    onNotificationsClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    containerColor: Color = AppTheme.colorScheme.surface,
+    accentColor: Color = AppTheme.colorScheme.primary,
+    titleColor: Color = AppTheme.colorScheme.onBackground,
+    actionIcon: ImageVector = Icons.Default.Notifications
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(AppTheme.dimensions.topBarHeight)
+            .padding(horizontal = AppTheme.dimensions.screenPaddingHorizontal),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Box(
+            modifier = Modifier
+                .size(AppTheme.dimensions.topBarActionSize)
+                .clip(AppTheme.shapes.pillShape)
+                .background(containerColor)
+                .clickable(onClick = onProfileClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = avatarLetter,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = accentColor
+            )
+        }
+
+        Text(
+            text = title,
+            style = AppTheme.typography.topBarTitle,
+            color = titleColor
+        )
+
+        Box(
+            modifier = Modifier
+                .size(AppTheme.dimensions.topBarActionSize)
+                .clip(AppTheme.shapes.pillShape)
+                .background(containerColor)
+                .clickable(onClick = onNotificationsClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = actionIcon,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(AppTheme.dimensions.topBarIconSize)
+            )
+        }
+    }
+}
+
+/**
+ * 1b. Навигационный TopBar со стрелкой «Назад» слева и центрированным заголовком.
+ */
+@Composable
+fun TMobileBackTopBar(
+    title: String = "",
+    modifier: Modifier = Modifier,
+    titleColor: Color = AppTheme.colorScheme.onBackground,
+    iconColor: Color = AppTheme.colorScheme.onSurfaceVariant,
+    onBackClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(AppTheme.dimensions.topBarHeight)
+            .padding(horizontal = AppTheme.dimensions.screenPaddingHorizontal)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .align(Alignment.CenterStart)
+                .clip(AppTheme.shapes.pillShape)
+                .clickable(onClick = onBackClick),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                contentDescription = "Назад",
+                tint = iconColor,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+
+        if (title.isNotEmpty()) {
+            Text(
+                text = title,
+                style = AppTheme.typography.topBarTitle,
+                color = titleColor,
+                modifier = Modifier.align(Alignment.Center)
+            )
+        }
+    }
+}
+
+/**
+ * 2. Базовая карточка приложения (RoundedCornerShape 20.dp, внутренний отступ 16.dp).
+ */
+@Composable
+fun TMobileSurfaceCard(
+    modifier: Modifier = Modifier,
+    containerColor: Color = AppTheme.colorScheme.surface,
+    innerPadding: Dp = AppTheme.dimensions.cardInnerPadding,
+    border: BorderStroke? = null,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val cardModifier = if (onClick != null) {
+        modifier
+            .fillMaxWidth()
+            .clip(AppTheme.shapes.cardShape)
+            .clickable(onClick = onClick)
+    } else {
+        modifier.fillMaxWidth()
+    }
+
+    Card(
+        modifier = cardModifier,
+        shape = AppTheme.shapes.cardShape,
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        border = border
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(innerPadding),
+            content = content
+        )
+    }
+}
+
+/**
+ * 3. Акцентная кнопка-таблетка (Primary Pill Button, высота 52.dp или компактная 36.dp).
+ */
+@Composable
+fun TMobilePrimaryButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    containerColor: Color = AppTheme.colorScheme.primary,
+    contentColor: Color = AppTheme.colorScheme.onPrimary,
+    shape: androidx.compose.ui.graphics.Shape = AppTheme.shapes.pillShape,
+    isCompact: Boolean = false,
+    onClick: () -> Unit
+) {
+    val buttonHeight = if (isCompact) {
+        AppTheme.dimensions.smallButtonHeight
+    } else {
+        AppTheme.dimensions.primaryButtonHeight
+    }
+
+    val textStyle = if (isCompact) {
+        AppTheme.typography.buttonSmall
+    } else {
+        AppTheme.typography.buttonPrimary
+    }
+
+    Button(
+        onClick = onClick,
+        modifier = modifier.height(buttonHeight),
+        shape = shape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = containerColor,
+            contentColor = contentColor
+        ),
+        contentPadding = if (isCompact) {
+            PaddingValues(horizontal = 16.dp, vertical = 0.dp)
+        } else {
+            ButtonDefaults.ContentPadding
+        }
+    ) {
+        Text(
+            text = text,
+            style = textStyle
+        )
+    }
+}
+
+/**
+ * 4. Вторичная кнопка-таблетка (Secondary Pill Button).
+ */
+@Composable
+fun TMobileSecondaryButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    containerColor: Color = AppTheme.colorScheme.surface,
+    contentColor: Color = AppTheme.colorScheme.onSurface,
+    onClick: () -> Unit
+) {
+    Button(
+        onClick = onClick,
+        modifier = modifier.height(AppTheme.dimensions.primaryButtonHeight),
+        shape = AppTheme.shapes.pillShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = containerColor,
+            contentColor = contentColor
+        )
+    ) {
+        Text(
+            text = text,
+            style = AppTheme.typography.buttonPrimary
+        )
+    }
+}
+
+/**
+ * 4b. Деструктивная кнопка («Расформировать группу» для Владельца / «Покинуть группу» для Участника).
+ */
+@Composable
+fun TMobileDangerButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    containerColor: Color = AppTheme.colorScheme.errorContainer,
+    contentColor: Color = AppTheme.colorScheme.tertiary,
+    onClick: () -> Unit
+) {
+    Button(
+        onClick = onClick,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(AppTheme.dimensions.primaryButtonHeight),
+        shape = AppTheme.shapes.alertCardShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = containerColor,
+            contentColor = contentColor
+        )
+    ) {
+        Text(
+            text = text,
+            style = AppTheme.typography.buttonPrimary
+        )
+    }
+}
+
+/**
+ * 5. Скругленный непрерывный прогресс-бар высотой 6.dp (без разрыва и без точки в конце).
+ */
+@Composable
+fun TMobileProgressBar(
+    progress: Float,
+    accentColor: Color,
+    modifier: Modifier = Modifier,
+    trackColor: Color = AppTheme.colorScheme.outline
+) {
+    val clampedProgress = progress.coerceIn(0f, 1f)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(AppTheme.dimensions.progressBarHeight)
+            .clip(AppTheme.shapes.pillShape)
+            .background(trackColor)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(fraction = clampedProgress)
+                .fillMaxHeight()
+                .clip(AppTheme.shapes.pillShape)
+                .background(accentColor)
+        )
+    }
+}
+
+/**
+ * 6. Информационная карточка TMobileMetricCard для отображения прогресса и лимитов (ГБ, минуты).
+ */
+@Composable
+fun TMobileMetricCard(
+    label: String,
+    mainValue: String,
+    suffix: String,
+    progress: Float,
+    accentColor: Color,
+    statusText: String,
+    modifier: Modifier = Modifier,
+    statusPrefixEmoji: String? = null,
+    containerColor: Color = AppTheme.colorScheme.surface,
+    primaryTextColor: Color = AppTheme.colorScheme.onSurface,
+    secondaryTextColor: Color = AppTheme.colorScheme.onSurfaceVariant,
+    trackColor: Color = AppTheme.colorScheme.outline
+) {
+    TMobileSurfaceCard(
+        modifier = modifier,
+        containerColor = containerColor
+    ) {
+        Text(
+            text = label,
+            style = AppTheme.typography.greetingOverline.copy(fontWeight = FontWeight.Medium),
+            color = secondaryTextColor
+        )
+
+        Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingExtraSmall))
+
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                text = mainValue,
+                style = AppTheme.typography.metricCounterMain,
+                color = primaryTextColor,
+                modifier = Modifier.alignByBaseline()
+            )
+            Spacer(modifier = Modifier.width(AppTheme.dimensions.spacingExtraSmall))
+            Text(
+                text = suffix,
+                style = AppTheme.typography.metricCounterSuffix,
+                color = secondaryTextColor,
+                modifier = Modifier.alignByBaseline()
+            )
+        }
+
+        Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingMedium))
+
+        TMobileProgressBar(
+            progress = progress,
+            accentColor = accentColor,
+            trackColor = trackColor
+        )
+
+        Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingSmall))
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!statusPrefixEmoji.isNullOrEmpty()) {
+                Text(
+                    text = statusPrefixEmoji,
+                    fontSize = 13.sp
+                )
+                Spacer(modifier = Modifier.width(AppTheme.dimensions.spacingTiny))
+            }
+            Text(
+                text = statusText,
+                style = AppTheme.typography.metricStatusSubtitle,
+                color = accentColor
+            )
+        }
+    }
+}
+
+/**
+ * 7. Компонент накладывающихся аватаров (TMobileOverlappingAvatars).
+ * Кнопка "+" (`showAddButton`) отображается только если роль пользователя = OWNER и в группе < 4 участников.
+ */
+@Composable
+fun TMobileOverlappingAvatars(
+    modifier: Modifier = Modifier,
+    avatarColors: List<Color> = listOf(
+        AppTheme.extendedColors.memberRed,
+        AppTheme.extendedColors.memberGreen,
+        AppTheme.extendedColors.memberYellow
+    ),
+    showAddButton: Boolean = true,
+    addButtonContainerColor: Color = AppTheme.colorScheme.background,
+    addButtonIconColor: Color = AppTheme.colorScheme.onBackground,
+    onAddClick: (() -> Unit)? = null
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(AppTheme.dimensions.avatarOverlapOffset),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        avatarColors.forEachIndexed { index, color ->
+            Box(
+                modifier = Modifier
+                    .size(AppTheme.dimensions.avatarSize)
+                    .zIndex(index.toFloat())
+                    .clip(AppTheme.shapes.pillShape)
+                    .background(color)
+            )
+        }
+
+        if (showAddButton) {
+            Box(
+                modifier = Modifier
+                    .size(AppTheme.dimensions.avatarSize)
+                    .zIndex(avatarColors.size.toFloat())
+                    .clip(AppTheme.shapes.pillShape)
+                    .background(addButtonContainerColor)
+                    .then(
+                        if (onAddClick != null) Modifier.clickable(onClick = onAddClick)
+                        else Modifier
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = "Добавить",
+                    tint = addButtonIconColor,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 8. Баннер предупреждения / прогноза (TMobileAlertBanner).
+ */
+@Composable
+fun TMobileAlertBanner(
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    leadingEmoji: String? = null,
+    containerColor: Color = AppTheme.extendedColors.warningContainer,
+    borderColor: Color = AppTheme.extendedColors.warning.copy(alpha = 0.5f),
+    accentColor: Color = AppTheme.extendedColors.warning,
+    subtitleColor: Color = AppTheme.extendedColors.onWarningContainer,
+    icon: ImageVector = Icons.Default.Warning,
+    onClick: () -> Unit = {}
+) {
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(AppTheme.shapes.alertCardShape)
+            .clickable(onClick = onClick),
+        shape = AppTheme.shapes.alertCardShape,
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        border = BorderStroke(1.dp, borderColor)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(AppTheme.dimensions.cardInnerPadding)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!leadingEmoji.isNullOrEmpty()) {
+                    Text(
+                        text = leadingEmoji,
+                        fontSize = 15.sp
+                    )
+                } else {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(AppTheme.dimensions.spacingSmall))
+                Text(
+                    text = title,
+                    style = AppTheme.typography.warningTitle,
+                    color = accentColor
+                )
+            }
+
+            Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingTiny))
+
+            Text(
+                text = subtitle,
+                style = AppTheme.typography.warningSubtitle,
+                color = subtitleColor,
+                modifier = Modifier.padding(start = if (!leadingEmoji.isNullOrEmpty()) 0.dp else 26.dp)
+            )
+        }
+    }
+}
+
+/**
+ * 9. Бейдж роли участника («Владелец» на желтом фоне или «Участник» на сером фоне).
+ */
+@Composable
+fun TMobileRoleBadge(
+    text: String,
+    isOwner: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val containerColor = if (isOwner) {
+        AppTheme.colorScheme.primary
+    } else {
+        AppTheme.colorScheme.outline
+    }
+    val contentColor = if (isOwner) {
+        AppTheme.colorScheme.onPrimary
+    } else {
+        AppTheme.colorScheme.onSurfaceVariant
+    }
+
+    Box(
+        modifier = modifier
+            .clip(AppTheme.shapes.pillShape)
+            .background(containerColor)
+            .padding(horizontal = 10.dp, vertical = 3.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            style = AppTheme.typography.badgeLabel,
+            color = contentColor
+        )
+    }
+}
+
+/**
+ * 10. Квадратная иконка-кнопка со скруглением (редактирование лимита ✏️ или удаление участника ✕).
+ */
+@Composable
+fun TMobileActionIconButton(
+    icon: ImageVector,
+    containerColor: Color,
+    iconColor: Color,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .size(AppTheme.dimensions.actionSquareButtonSize)
+            .clip(AppTheme.shapes.actionIconShape)
+            .background(containerColor)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = iconColor,
+            modifier = Modifier.size(16.dp)
+        )
+    }
+}
+
+/**
+ * 11. Пунктирная карточка свободного слота («+ Свободное место для участника»).
+ */
+@Composable
+fun TMobileDashedEmptySlotCard(
+    text: String,
+    modifier: Modifier = Modifier,
+    containerColor: Color = AppTheme.colorScheme.surface.copy(alpha = 0.6f),
+    borderColor: Color = AppTheme.colorScheme.outline,
+    textColor: Color = AppTheme.colorScheme.onSurfaceVariant,
+    onClick: () -> Unit
+) {
+    val cornerRadius = AppTheme.dimensions.cardCornerRadius
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(AppTheme.dimensions.emptySlotHeight)
+            .clip(AppTheme.shapes.cardShape)
+            .background(containerColor)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val radiusPx = cornerRadius.toPx()
+            drawRoundRect(
+                color = borderColor,
+                cornerRadius = CornerRadius(radiusPx, radiusPx),
+                style = Stroke(
+                    width = 1.5.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f), 0f)
+                )
+            )
+        }
+        Text(
+            text = text,
+            style = AppTheme.typography.greetingOverline.copy(fontWeight = FontWeight.Medium),
+            color = textColor
+        )
+    }
+}
+
+/**
+ * 12. Пункт меню в виде карточки со стрелкой вправо («📋 История изменений», «Настройки группы»).
+ */
+@Composable
+fun TMobileMenuRowCard(
+    title: String,
+    modifier: Modifier = Modifier,
+    leadingEmoji: String? = null,
+    height: Dp = AppTheme.dimensions.menuRowHeight,
+    containerColor: Color = AppTheme.colorScheme.surface,
+    titleColor: Color = AppTheme.colorScheme.onSurface,
+    chevronColor: Color = AppTheme.colorScheme.onSurfaceVariant,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(AppTheme.shapes.alertCardShape)
+            .background(containerColor)
+            .clickable(onClick = onClick)
+            .padding(horizontal = AppTheme.dimensions.cardInnerPadding),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (!leadingEmoji.isNullOrEmpty()) {
+            Text(
+                text = leadingEmoji,
+                fontSize = 16.sp
+            )
+            Spacer(modifier = Modifier.width(AppTheme.dimensions.spacingSmall))
+        }
+        Text(
+            text = title,
+            style = AppTheme.typography.menuRowTitle,
+            color = titleColor,
+            modifier = Modifier.weight(1f)
+        )
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = chevronColor,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+/**
+ * 13. Кнопка-фильтр выбора месяца со стрелкой-треугольником вниз («Сентябрь ▼»).
+ */
+@Composable
+fun TMobileDropdownPill(
+    text: String,
+    modifier: Modifier = Modifier,
+    height: Dp = AppTheme.dimensions.switcherHeight,
+    containerColor: Color = AppTheme.colorScheme.surface,
+    contentColor: Color = AppTheme.colorScheme.onSurface,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = modifier
+            .height(height)
+            .clip(AppTheme.shapes.pillShape)
+            .background(containerColor)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = text,
+            style = AppTheme.typography.filterPillText.copy(
+                fontWeight = FontWeight.Normal,
+                fontSize = 14.sp
+            ),
+            color = contentColor.copy(alpha = 0.85f)
+        )
+        Spacer(modifier = Modifier.width(18.dp))
+        Canvas(modifier = Modifier.size(width = 10.dp, height = 8.dp)) {
+            val trianglePath = Path().apply {
+                moveTo(0f, 0f)
+                lineTo(size.width, 0f)
+                lineTo(size.width / 2f, size.height)
+                close()
+            }
+            drawPath(
+                path = trianglePath,
+                color = contentColor.copy(alpha = 0.85f)
+            )
+        }
+    }
+}
+
+/**
+ * 14. Сегментированный переключатель Pill-формы с равными долями (`Modifier.weight(1f)`).
+ */
+@Composable
+fun TMobileSegmentedPillToggle(
+    options: List<String>,
+    selectedIndex: Int,
+    onOptionSelected: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    height: Dp = AppTheme.dimensions.switcherHeight,
+    useEqualWeight: Boolean = true,
+    containerColor: Color = AppTheme.colorScheme.surface,
+    selectedContainerColor: Color = AppTheme.colorScheme.primary,
+    selectedContentColor: Color = AppTheme.colorScheme.onPrimary,
+    unselectedContentColor: Color = AppTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+) {
+    Row(
+        modifier = modifier
+            .height(height)
+            .clip(AppTheme.shapes.pillShape)
+            .background(containerColor)
+            .padding(3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        options.forEachIndexed { index, label ->
+            val isSelected = index == selectedIndex
+            val tabModifier = if (useEqualWeight) {
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            } else {
+                Modifier.fillMaxHeight()
+            }
+
+            Box(
+                modifier = tabModifier
+                    .clip(AppTheme.shapes.pillShape)
+                    .background(if (isSelected) selectedContainerColor else Color.Transparent)
+                    .clickable { onOptionSelected(index) }
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    style = AppTheme.typography.filterPillText.copy(
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        fontSize = 14.sp
+                    ),
+                    color = if (isSelected) selectedContentColor else unselectedContentColor
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 15. Фирменный жёлтый логотип «Т» со скругленными углами (для экрана Входа).
+ */
+@Composable
+fun TMobileBrandLogo(
+    modifier: Modifier = Modifier,
+    letter: String = "T",
+    containerColor: Color = AppTheme.colorScheme.primary,
+    contentColor: Color = AppTheme.colorScheme.onPrimary
+) {
+    Box(
+        modifier = modifier
+            .size(AppTheme.dimensions.brandLogoSize)
+            .clip(AppTheme.shapes.brandLogoShape)
+            .background(containerColor),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = letter,
+            style = AppTheme.typography.brandLogoLetter,
+            color = contentColor
+        )
+    }
+}
+
+/**
+ * 16. Круглая иконка СМС-сообщения в тёмном круге (для экрана Верификации).
+ */
+@Composable
+fun TMobileSmsBadgeIcon(
+    modifier: Modifier = Modifier,
+    containerColor: Color = AppTheme.colorScheme.surface,
+    iconColor: Color = AppTheme.colorScheme.primary
+) {
+    Box(
+        modifier = modifier
+            .size(AppTheme.dimensions.verificationIconCircleSize)
+            .clip(AppTheme.shapes.pillShape)
+            .background(containerColor),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.size(28.dp)) {
+            val strokePx = 1.8.dp.toPx()
+            val w = size.width
+            val h = size.height
+            val bubbleBottom = h * 0.75f
+
+            val bubblePath = Path().apply {
+                moveTo(w * 0.12f, h * 0.18f)
+                lineTo(w * 0.88f, h * 0.18f)
+                lineTo(w * 0.88f, bubbleBottom)
+                lineTo(w * 0.56f, bubbleBottom)
+                lineTo(w * 0.38f, h * 0.92f)
+                lineTo(w * 0.38f, bubbleBottom)
+                lineTo(w * 0.12f, bubbleBottom)
+                close()
+            }
+
+            drawPath(
+                path = bubblePath,
+                color = iconColor,
+                style = Stroke(
+                    width = strokePx,
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round
+                )
+            )
+
+            drawLine(
+                color = iconColor,
+                start = Offset(w * 0.28f, h * 0.42f),
+                end = Offset(w * 0.72f, h * 0.42f),
+                strokeWidth = strokePx,
+                cap = StrokeCap.Round
+            )
+        }
+    }
+}
+
+@Composable
+fun TMobileOtpInputRow(
+    code: String,
+    onCodeChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    codeLength: Int = 4,
+    enabled: Boolean = true
+) {
+    BasicTextField(
+        value = code,
+        enabled = enabled,
+        onValueChange = { newValue ->
+            val filtered = newValue.filter { it.isDigit() }.take(codeLength)
+            onCodeChange(filtered)
+        },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+        cursorBrush = SolidColor(AppTheme.colorScheme.primary),
+        decorationBox = {
+            Row(
+                modifier = modifier,
+                horizontalArrangement = Arrangement.spacedBy(AppTheme.dimensions.otpCellSpacing),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                for (i in 0 until codeLength) {
+                    val char = code.getOrNull(i)?.toString() ?: ""
+                    val isFilled = char.isNotEmpty()
+                    val isFocused = enabled && code.length == i
+
+                    val borderColor = when {
+                        !enabled -> AppTheme.colorScheme.outline.copy(alpha = 0.5f)
+                        isFilled -> AppTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                        isFocused -> AppTheme.colorScheme.primary.copy(alpha = 0.7f)
+                        else -> AppTheme.colorScheme.outline
+                    }
+                    val borderWidth = if (isFilled || isFocused) 1.5.dp else 1.dp
+
+                    Box(
+                        modifier = Modifier
+                            .size(
+                                width = AppTheme.dimensions.otpCellWidth,
+                                height = AppTheme.dimensions.otpCellHeight
+                            )
+                            .clip(AppTheme.shapes.inputFieldShape)
+                            .background(AppTheme.colorScheme.surface)
+                            .border(
+                                width = borderWidth,
+                                color = borderColor,
+                                shape = AppTheme.shapes.inputFieldShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = char,
+                            style = AppTheme.typography.otpDigitText,
+                            color = if (enabled) AppTheme.colorScheme.onSurface else AppTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    )
+}
