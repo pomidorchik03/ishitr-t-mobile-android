@@ -1,7 +1,8 @@
-package com.example.ishitr_t_mobile_android.ui.auth
+package com.example.ishitr_t_mobile_android.ui.main
 
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
+import com.example.ishitr_t_mobile_android.ui.navig.AppRoute
 import com.example.ishitr_t_mobile_android.ui.theme.UserRole
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,13 +30,14 @@ enum class MemberAvatarColor {
 }
 
 @Immutable
-data class AuthUiState(
+data class MainUiState(
     val userRole: UserRole = UserRole.OWNER,
     val topBarTitle: String = "Т-Мобайл",
     val avatarLetter: String = "И",
     val greetingOverline: String = "Добрый день,",
     val greetingTitle: String = "Илья 👋",
     val familyGroup: FamilyGroupUiModel = FamilyGroupUiModel(),
+    val showLogoutDialog: Boolean = false,
 
     val ownerTrafficMetric: MetricUiModel = MetricUiModel(
         label = "Интернет (общий пакет группы)",
@@ -132,40 +134,50 @@ data class AlertBannerUiModel(
     val subtitle: String
 )
 
-sealed interface AuthUiEvent {
-    data class OnRoleChanged(val role: UserRole) : AuthUiEvent
-    data object OnProfileClick : AuthUiEvent
-    data object OnNotificationsClick : AuthUiEvent
-    data object OnOpenFamilyGroupClick : AuthUiEvent
-    data object OnAddFamilyMemberClick : AuthUiEvent
-    data object OnManageClick : AuthUiEvent
-    data object OnStatsClick : AuthUiEvent
-    data object OnAlertBannerClick : AuthUiEvent
+sealed interface MainUiEvent {
+    data class OnRoleChanged(val role: UserRole) : MainUiEvent
+    data object OnProfileClick : MainUiEvent
+    data object OnDismissLogoutDialog : MainUiEvent
+    data object OnConfirmLogoutClick : MainUiEvent
+    data object OnNotificationsClick : MainUiEvent
+    data object OnOpenFamilyGroupClick : MainUiEvent
+    data object OnAddFamilyMemberClick : MainUiEvent
+    data object OnManageClick : MainUiEvent
+    data object OnStatsClick : MainUiEvent
+    data object OnAlertBannerClick : MainUiEvent
 }
 
-class AuthViewModel(
+class MainViewModel(
     initialRole: UserRole = UserRole.OWNER
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(AuthUiState(userRole = initialRole))
-    val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
+    private val _uiState = MutableStateFlow(MainUiState(userRole = initialRole))
+    val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
     fun setRole(role: UserRole) {
         _uiState.update { it.copy(userRole = role) }
     }
 
-    fun onEvent(event: AuthUiEvent) {
+    fun onEvent(event: MainUiEvent) {
         when (event) {
-            is AuthUiEvent.OnRoleChanged -> {
+            is MainUiEvent.OnRoleChanged -> {
                 _uiState.update { it.copy(userRole = event.role) }
             }
-            AuthUiEvent.OnProfileClick -> { }
-            AuthUiEvent.OnNotificationsClick -> { }
-            AuthUiEvent.OnOpenFamilyGroupClick -> { }
-            AuthUiEvent.OnAddFamilyMemberClick -> { }
-            AuthUiEvent.OnManageClick -> { }
-            AuthUiEvent.OnStatsClick -> { }
-            AuthUiEvent.OnAlertBannerClick -> { }
+            MainUiEvent.OnProfileClick -> {
+                _uiState.update { it.copy(showLogoutDialog = true) }
+            }
+            MainUiEvent.OnDismissLogoutDialog -> {
+                _uiState.update { it.copy(showLogoutDialog = false) }
+            }
+            MainUiEvent.OnConfirmLogoutClick -> {
+                _uiState.update { it.copy(showLogoutDialog = false) }
+            }
+            MainUiEvent.OnNotificationsClick -> { }
+            MainUiEvent.OnOpenFamilyGroupClick -> { }
+            MainUiEvent.OnAddFamilyMemberClick -> { }
+            MainUiEvent.OnManageClick -> { }
+            MainUiEvent.OnStatsClick -> { }
+            MainUiEvent.OnAlertBannerClick -> { }
         }
     }
 }

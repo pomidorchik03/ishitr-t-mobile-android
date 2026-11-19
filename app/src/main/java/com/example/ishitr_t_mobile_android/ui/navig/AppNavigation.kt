@@ -7,15 +7,25 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -23,11 +33,13 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.example.ishitr_t_mobile_android.ui.auth.AuthScreen
+import com.example.ishitr_t_mobile_android.data.repository.TokenStorage
 import com.example.ishitr_t_mobile_android.ui.family.FamilyGroupScreen
 import com.example.ishitr_t_mobile_android.ui.login.LoginScreen
+import com.example.ishitr_t_mobile_android.ui.main.MainScreen
 import com.example.ishitr_t_mobile_android.ui.stats.StatisticsScreen
 import com.example.ishitr_t_mobile_android.ui.theme.AppTheme
+import com.example.ishitr_t_mobile_android.ui.theme.TMobileBrandLogo
 import com.example.ishitr_t_mobile_android.ui.theme.UserRole
 import com.example.ishitr_t_mobile_android.ui.verification.VerificationScreen
 
@@ -37,116 +49,168 @@ private const val TRANSITION_DURATION_MS = 300
 fun AppNavigation(
     initialMockRole: UserRole = UserRole.OWNER
 ) {
-    val navController = rememberNavController()
-    val activity = LocalContext.current as? Activity
+    val context = LocalContext.current
+    val activity = context as? Activity
+    val tokenStorage = remember(context) { TokenStorage(context.applicationContext) }
+    val startupViewModel = remember(tokenStorage) { AppStartupViewModel(tokenStorage) }
+    val startupAuthState by startupViewModel.authState.collectAsState()
+
     var currentRole by rememberSaveable { mutableStateOf(initialMockRole) }
 
-    NavHost(
-        navController = navController,
-        startDestination = AppRoute.Login.route,
+    when (startupAuthState) {
+        StartupAuthState.Loading -> {
+            StartupLoadingScreen()
+        }
+
+        StartupAuthState.Authorized,
+        StartupAuthState.Unauthorized -> {
+            val navController = rememberNavController()
+            val startDestination = remember {
+                if (startupAuthState == StartupAuthState.Authorized) {
+                    AppRoute.Main.route
+                } else {
+                    AppRoute.Login.route
+                }
+            }
+
+            NavHost(
+                navController = navController,
+                startDestination = startDestination,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(AppTheme.colorScheme.background)
+                    .safeDrawingPadding(),
+                enterTransition = {
+                    slideIntoContainer(
+                        towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                        animationSpec = tween(TRANSITION_DURATION_MS)
+                    ) + fadeIn(animationSpec = tween(TRANSITION_DURATION_MS))
+                },
+                exitTransition = {
+                    slideOutOfContainer(
+                        towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                        animationSpec = tween(TRANSITION_DURATION_MS)
+                    ) + fadeOut(animationSpec = tween(TRANSITION_DURATION_MS))
+                },
+                popEnterTransition = {
+                    slideIntoContainer(
+                        towards = AnimatedContentTransitionScope.SlideDirection.End,
+                        animationSpec = tween(TRANSITION_DURATION_MS)
+                    ) + fadeIn(animationSpec = tween(TRANSITION_DURATION_MS))
+                },
+                popExitTransition = {
+                    slideOutOfContainer(
+                        towards = AnimatedContentTransitionScope.SlideDirection.End,
+                        animationSpec = tween(TRANSITION_DURATION_MS)
+                    ) + fadeOut(animationSpec = tween(TRANSITION_DURATION_MS))
+                }
+            ) {
+                composable(AppRoute.Login.route) {
+                    LoginScreen(
+                        onBackClick = {
+                            activity?.finish()
+                        },
+                        onNavigateToVerification = { phone ->
+                            navController.navigateSingleTop(AppRoute.Verification.createRoute(phone))
+                        }
+                    )
+                }
+
+                composable(
+                    route = AppRoute.Verification.route,
+                    arguments = listOf(
+                        navArgument(AppRoute.Verification.ARG_PHONE) {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        }
+                    )
+                ) { backStackEntry ->
+                    val encodedPhone = backStackEntry.arguments
+                        ?.getString(AppRoute.Verification.ARG_PHONE)
+                        .orEmpty()
+                    val phone = Uri.decode(encodedPhone)
+
+                    VerificationScreen(
+                        phone = phone,
+                        tokenStorage = tokenStorage,
+                        onBackClick = {
+                            navController.safePopBackStack()
+                        },
+                        onConfirmSuccess = {
+                            startupViewModel.onAuthorized()
+                            navController.navigate(AppRoute.Main.route) {
+                                popUpTo(navController.graph.id) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        },
+                        onChangePhoneClick = {
+                            navController.safePopBackStack()
+                        }
+                    )
+                }
+
+                composable(AppRoute.Main.route) {
+                    MainScreen(
+                        userRole = currentRole,
+                        onRoleChange = { newRole -> currentRole = newRole },
+                        onNavigateToFamily = {
+                            navController.navigateSingleTop(AppRoute.Family.route)
+                        },
+                        onNavigateToStats = {
+                            navController.navigateSingleTop(AppRoute.Stats.route)
+                        },
+                        onLogoutClick = {
+                            startupViewModel.logout {
+                                navController.navigate(AppRoute.Login.route) {
+                                    popUpTo(navController.graph.id) { inclusive = true }
+                                    launchSingleTop = true
+                                }
+                            }
+                        }
+                    )
+                }
+
+                composable(AppRoute.Family.route) {
+                    FamilyGroupScreen(
+                        userRole = currentRole,
+                        onRoleChange = { newRole -> currentRole = newRole },
+                        onBackClick = {
+                            navController.safePopBackStack()
+                        }
+                    )
+                }
+
+                composable(AppRoute.Stats.route) {
+                    StatisticsScreen(
+                        userRole = currentRole,
+                        onRoleChange = { newRole -> currentRole = newRole },
+                        onBackClick = {
+                            navController.safePopBackStack()
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StartupLoadingScreen() {
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(AppTheme.colorScheme.background)
             .safeDrawingPadding(),
-        enterTransition = {
-            slideIntoContainer(
-                towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                animationSpec = tween(TRANSITION_DURATION_MS)
-            ) + fadeIn(animationSpec = tween(TRANSITION_DURATION_MS))
-        },
-        exitTransition = {
-            slideOutOfContainer(
-                towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                animationSpec = tween(TRANSITION_DURATION_MS)
-            ) + fadeOut(animationSpec = tween(TRANSITION_DURATION_MS))
-        },
-        popEnterTransition = {
-            slideIntoContainer(
-                towards = AnimatedContentTransitionScope.SlideDirection.End,
-                animationSpec = tween(TRANSITION_DURATION_MS)
-            ) + fadeIn(animationSpec = tween(TRANSITION_DURATION_MS))
-        },
-        popExitTransition = {
-            slideOutOfContainer(
-                towards = AnimatedContentTransitionScope.SlideDirection.End,
-                animationSpec = tween(TRANSITION_DURATION_MS)
-            ) + fadeOut(animationSpec = tween(TRANSITION_DURATION_MS))
-        }
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
-        composable(AppRoute.Login.route) {
-            LoginScreen(
-                onBackClick = {
-                    activity?.finish()
-                },
-                onNavigateToVerification = { phone ->
-                    navController.navigateSingleTop(AppRoute.Verification.createRoute(phone))
-                }
-            )
-        }
-
-        composable(
-            route = AppRoute.Verification.route,
-            arguments = listOf(
-                navArgument(AppRoute.Verification.ARG_PHONE) {
-                    type = NavType.StringType
-                    defaultValue = ""
-                }
-            )
-        ) { backStackEntry ->
-            val encodedPhone = backStackEntry.arguments
-                ?.getString(AppRoute.Verification.ARG_PHONE)
-                .orEmpty()
-            val phone = Uri.decode(encodedPhone)
-
-            VerificationScreen(
-                phone = phone,
-                onBackClick = {
-                    navController.safePopBackStack()
-                },
-                onConfirmSuccess = {
-                    navController.navigate(AppRoute.Auth.route) {
-                        popUpTo(navController.graph.id) { inclusive = true }
-                        launchSingleTop = true
-                    }
-                },
-                onChangePhoneClick = {
-                    navController.safePopBackStack()
-                }
-            )
-        }
-
-        composable(AppRoute.Auth.route) {
-            AuthScreen(
-                userRole = currentRole,
-                onRoleChange = { newRole -> currentRole = newRole },
-                onNavigateToFamily = {
-                    navController.navigateSingleTop(AppRoute.Family.route)
-                },
-                onNavigateToStats = {
-                    navController.navigateSingleTop(AppRoute.Stats.route)
-                }
-            )
-        }
-
-        composable(AppRoute.Family.route) {
-            FamilyGroupScreen(
-                userRole = currentRole,
-                onRoleChange = { newRole -> currentRole = newRole },
-                onBackClick = {
-                    navController.safePopBackStack()
-                }
-            )
-        }
-
-        composable(AppRoute.Stats.route) {
-            StatisticsScreen(
-                userRole = currentRole,
-                onRoleChange = { newRole -> currentRole = newRole },
-                onBackClick = {
-                    navController.safePopBackStack()
-                }
-            )
-        }
+        TMobileBrandLogo()
+        Spacer(modifier = Modifier.height(24.dp))
+        CircularProgressIndicator(
+            modifier = Modifier.size(28.dp),
+            color = AppTheme.colorScheme.primary,
+            strokeWidth = 2.5.dp
+        )
     }
 }
 

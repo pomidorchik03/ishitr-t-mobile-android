@@ -27,12 +27,14 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -953,6 +955,61 @@ fun TMobileOtpInputRow(
                         )
                     }
                 }
+            }
+        }
+    )
+}
+
+@Composable
+fun TMobileConfirmDialog(
+    title: String,
+    message: String,
+    confirmText: String,
+    dismissText: String = "Отмена",
+    isDestructive: Boolean = true,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = AppTheme.colorScheme.surface,
+        titleContentColor = AppTheme.colorScheme.onSurface,
+        textContentColor = AppTheme.colorScheme.onSurfaceVariant,
+        shape = AppTheme.shapes.cardShape,
+        title = {
+            Text(
+                text = title,
+                style = AppTheme.typography.cardTitle,
+                color = AppTheme.colorScheme.onSurface
+            )
+        },
+        text = {
+            Text(
+                text = message,
+                style = AppTheme.typography.authSubtitle,
+                color = AppTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(
+                    text = confirmText,
+                    style = AppTheme.typography.buttonSmall,
+                    color = if (isDestructive) {
+                        AppTheme.colorScheme.tertiary
+                    } else {
+                        AppTheme.colorScheme.primary
+                    }
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = dismissText,
+                    style = AppTheme.typography.buttonSmall,
+                    color = AppTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     )

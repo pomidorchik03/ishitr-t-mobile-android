@@ -1,4 +1,4 @@
-package com.example.ishitr_t_mobile_android.ui.auth
+package com.example.ishitr_t_mobile_android.ui.main
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,6 +28,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.example.ishitr_t_mobile_android.ui.theme.AppTheme
 import com.example.ishitr_t_mobile_android.ui.theme.IshitrtmobileandroidTheme
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileAlertBanner
+import com.example.ishitr_t_mobile_android.ui.theme.TMobileConfirmDialog
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileMetricCard
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileOverlappingAvatars
 import com.example.ishitr_t_mobile_android.ui.theme.TMobilePrimaryButton
@@ -37,12 +39,13 @@ import com.example.ishitr_t_mobile_android.ui.theme.TMobileTopBar
 import com.example.ishitr_t_mobile_android.ui.theme.UserRole
 
 @Composable
-fun AuthScreen(
+fun MainScreen(
     userRole: UserRole = UserRole.OWNER,
     onRoleChange: (UserRole) -> Unit = {},
-    viewModel: AuthViewModel = remember { AuthViewModel(initialRole = userRole) },
+    viewModel: MainViewModel = remember { MainViewModel(initialRole = userRole) },
     onNavigateToFamily: () -> Unit = {},
-    onNavigateToStats: () -> Unit = {}
+    onNavigateToStats: () -> Unit = {},
+    onLogoutClick: () -> Unit = {}
 ) {
     LaunchedEffect(userRole) {
         viewModel.setRole(userRole)
@@ -50,17 +53,21 @@ fun AuthScreen(
 
     val uiState by viewModel.uiState.collectAsState()
 
-    AuthScreenContent(
+    MainScreenContent(
         state = uiState,
         onEvent = { event ->
             when (event) {
-                is AuthUiEvent.OnRoleChanged -> {
+                is MainUiEvent.OnRoleChanged -> {
                     viewModel.onEvent(event)
                     onRoleChange(event.role)
                 }
-                AuthUiEvent.OnOpenFamilyGroupClick,
-                AuthUiEvent.OnManageClick -> onNavigateToFamily()
-                AuthUiEvent.OnStatsClick -> onNavigateToStats()
+                MainUiEvent.OnConfirmLogoutClick -> {
+                    viewModel.onEvent(event)
+                    onLogoutClick()
+                }
+                MainUiEvent.OnOpenFamilyGroupClick,
+                MainUiEvent.OnManageClick -> onNavigateToFamily()
+                MainUiEvent.OnStatsClick -> onNavigateToStats()
                 else -> viewModel.onEvent(event)
             }
         }
@@ -68,14 +75,26 @@ fun AuthScreen(
 }
 
 @Composable
-fun AuthScreenContent(
-    state: AuthUiState,
-    onEvent: (AuthUiEvent) -> Unit,
+fun MainScreenContent(
+    state: MainUiState,
+    onEvent: (MainUiEvent) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val trafficMetric = state.activeTrafficMetric
     val minutesMetric = state.activeMinutesMetric
     val alertBanner = state.activeAlertBanner
+
+    if (state.showLogoutDialog) {
+        TMobileConfirmDialog(
+            title = "Выйти из аккаунта?",
+            message = "Данные локального хранилища будут очищены.",
+            confirmText = "Выйти",
+            dismissText = "Отмена",
+            isDestructive = true,
+            onConfirm = { onEvent(MainUiEvent.OnConfirmLogoutClick) },
+            onDismiss = { onEvent(MainUiEvent.OnDismissLogoutDialog) }
+        )
+    }
 
     Scaffold(
         modifier = modifier,
@@ -85,12 +104,12 @@ fun AuthScreenContent(
                 TMobileTopBar(
                     title = state.topBarTitle,
                     avatarLetter = state.avatarLetter,
-                    onProfileClick = { onEvent(AuthUiEvent.OnProfileClick) },
-                    onNotificationsClick = { onEvent(AuthUiEvent.OnNotificationsClick) }
+                    onProfileClick = { onEvent(MainUiEvent.OnProfileClick) },
+                    onNotificationsClick = { onEvent(MainUiEvent.OnNotificationsClick) }
                 )
                 TMobileRoleSwitcherBar(
                     currentRole = state.userRole,
-                    onRoleSelected = { onEvent(AuthUiEvent.OnRoleChanged(it)) }
+                    onRoleSelected = { onEvent(MainUiEvent.OnRoleChanged(it)) }
                 )
             }
         }
@@ -105,16 +124,16 @@ fun AuthScreenContent(
                     vertical = AppTheme.dimensions.screenPaddingVertical
                 )
         ) {
-            AuthGreetingSection(
+            MainGreetingSection(
                 overline = state.greetingOverline,
                 title = state.greetingTitle
             )
 
-            AuthFamilyGroupCard(
+            MainFamilyGroupCard(
                 familyGroup = state.familyGroup,
                 userRole = state.userRole,
-                onOpenClick = { onEvent(AuthUiEvent.OnOpenFamilyGroupClick) },
-                onAddMemberClick = { onEvent(AuthUiEvent.OnAddFamilyMemberClick) }
+                onOpenClick = { onEvent(MainUiEvent.OnOpenFamilyGroupClick) },
+                onAddMemberClick = { onEvent(MainUiEvent.OnAddFamilyMemberClick) }
             )
 
             Spacer(modifier = Modifier.height(AppTheme.dimensions.cardSpacing))
@@ -150,12 +169,12 @@ fun AuthScreenContent(
                 TMobilePrimaryButton(
                     text = state.primaryActionButtonText,
                     modifier = Modifier.weight(1f),
-                    onClick = { onEvent(AuthUiEvent.OnManageClick) }
+                    onClick = { onEvent(MainUiEvent.OnManageClick) }
                 )
                 TMobileSecondaryButton(
                     text = state.secondaryActionButtonText,
                     modifier = Modifier.weight(1f),
-                    onClick = { onEvent(AuthUiEvent.OnStatsClick) }
+                    onClick = { onEvent(MainUiEvent.OnStatsClick) }
                 )
             }
 
@@ -164,7 +183,7 @@ fun AuthScreenContent(
                 TMobileAlertBanner(
                     title = banner.title,
                     subtitle = banner.subtitle,
-                    onClick = { onEvent(AuthUiEvent.OnAlertBannerClick) }
+                    onClick = { onEvent(MainUiEvent.OnAlertBannerClick) }
                 )
             }
         }
@@ -172,7 +191,7 @@ fun AuthScreenContent(
 }
 
 @Composable
-private fun AuthGreetingSection(
+private fun MainGreetingSection(
     overline: String,
     title: String,
     modifier: Modifier = Modifier
@@ -200,7 +219,7 @@ private fun AuthGreetingSection(
 }
 
 @Composable
-private fun AuthFamilyGroupCard(
+private fun MainFamilyGroupCard(
     familyGroup: FamilyGroupUiModel,
     userRole: UserRole,
     onOpenClick: () -> Unit,
@@ -279,10 +298,10 @@ fun MemberAvatarColor.toComposeColor(): Color = when (this) {
 
 @Preview(showBackground = true, backgroundColor = 0xFF1A1A1A, widthDp = 390, heightDp = 844)
 @Composable
-private fun AuthScreenOwnerPreview() {
+private fun MainScreenOwnerPreview() {
     IshitrtmobileandroidTheme(darkTheme = true, dynamicColor = false) {
-        AuthScreenContent(
-            state = AuthUiState(userRole = UserRole.OWNER),
+        MainScreenContent(
+            state = MainUiState(userRole = UserRole.OWNER),
             onEvent = {}
         )
     }
@@ -290,10 +309,10 @@ private fun AuthScreenOwnerPreview() {
 
 @Preview(showBackground = true, backgroundColor = 0xFF1A1A1A, widthDp = 390, heightDp = 844)
 @Composable
-private fun AuthScreenClientPreview() {
+private fun MainScreenClientPreview() {
     IshitrtmobileandroidTheme(darkTheme = true, dynamicColor = false) {
-        AuthScreenContent(
-            state = AuthUiState(userRole = UserRole.CLIENT),
+        MainScreenContent(
+            state = MainUiState(userRole = UserRole.CLIENT),
             onEvent = {}
         )
     }

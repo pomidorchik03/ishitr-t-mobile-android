@@ -2,8 +2,8 @@ package com.example.ishitr_t_mobile_android.ui.family
 
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
-import com.example.ishitr_t_mobile_android.ui.auth.MemberAvatarColor
-import com.example.ishitr_t_mobile_android.ui.auth.MetricAccentType
+import com.example.ishitr_t_mobile_android.ui.main.MemberAvatarColor
+import com.example.ishitr_t_mobile_android.ui.main.MetricAccentType
 import com.example.ishitr_t_mobile_android.ui.theme.UserRole
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

@@ -2,10 +2,14 @@ package com.example.ishitr_t_mobile_android.ui.verification
 
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.util.UUID
+import com.example.ishitr_t_mobile_android.data.repository.TokenStorage
 
 @Immutable
 data class VerificationUiState(
@@ -16,7 +20,8 @@ data class VerificationUiState(
     val resendPrefixText: String = "Повторная отправка через ",
     val resendTimerText: String = "0:42",
     val confirmButtonText: String = "Подтвердить",
-    val changePhoneText: String = "Изменить номер"
+    val changePhoneText: String = "Изменить номер",
+    val errorMessage: String? = null
 )
 
 sealed interface VerificationUiEvent {
@@ -28,7 +33,8 @@ sealed interface VerificationUiEvent {
 
 
 class VerificationViewModel(
-    initialPhone: String = ""
+    initialPhone: String = "",
+    private val tokenStorage: TokenStorage? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -44,12 +50,26 @@ class VerificationViewModel(
         }
     }
 
+    fun confirmAndSaveTokens(onSuccess: () -> Unit) {
+        viewModelScope.launch {
+            val mockAccessToken = "access_${UUID.randomUUID()}"
+            val mockRefreshToken = "refresh_${UUID.randomUUID()}"
+            tokenStorage?.saveTokens(
+                accessToken = mockAccessToken,
+                refreshToken = mockRefreshToken
+            )
+            onSuccess()
+        }
+    }
+
+
     fun onEvent(event: VerificationUiEvent) {
         when (event) {
             VerificationUiEvent.OnBackClick,
-            VerificationUiEvent.OnChangePhoneClick -> { }
+            VerificationUiEvent.OnChangePhoneClick -> {
+            }
             is VerificationUiEvent.OnOtpCodeChanged -> {
-                _uiState.update { it.copy(otpCode = event.code) }
+                _uiState.update { it.copy(otpCode = event.code, errorMessage = null) }
             }
             VerificationUiEvent.OnConfirmClick -> { }
         }

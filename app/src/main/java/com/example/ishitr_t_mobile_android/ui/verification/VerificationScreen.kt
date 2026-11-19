@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -37,6 +38,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ishitr_t_mobile_android.data.repository.TokenStorage
 import com.example.ishitr_t_mobile_android.ui.theme.AppTheme
 import com.example.ishitr_t_mobile_android.ui.theme.IshitrtmobileandroidTheme
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileBackTopBar
@@ -47,11 +49,22 @@ import com.example.ishitr_t_mobile_android.ui.theme.TMobileSmsBadgeIcon
 @Composable
 fun VerificationScreen(
     phone: String = "",
-    viewModel: VerificationViewModel = remember(phone) { VerificationViewModel(initialPhone = phone) },
+    tokenStorage: TokenStorage? = null,
     onBackClick: () -> Unit = {},
     onConfirmSuccess: () -> Unit = {},
     onChangePhoneClick: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val resolvedTokenStorage = remember(tokenStorage, context) {
+        tokenStorage ?: TokenStorage(context.applicationContext)
+    }
+    val viewModel = remember(phone, resolvedTokenStorage) {
+        VerificationViewModel(
+            initialPhone = phone,
+            tokenStorage = resolvedTokenStorage
+        )
+    }
+
     LaunchedEffect(phone) {
         if (phone.isNotBlank()) {
             viewModel.setPhoneNumber(phone)
@@ -65,7 +78,9 @@ fun VerificationScreen(
         onEvent = { event ->
             when (event) {
                 VerificationUiEvent.OnBackClick -> onBackClick()
-                VerificationUiEvent.OnConfirmClick -> onConfirmSuccess()
+                VerificationUiEvent.OnConfirmClick -> {
+                    viewModel.confirmAndSaveTokens(onSuccess = onConfirmSuccess)
+                }
                 VerificationUiEvent.OnChangePhoneClick -> onChangePhoneClick()
                 else -> viewModel.onEvent(event)
             }
@@ -99,7 +114,6 @@ fun VerificationScreenContent(
         ) {
             Spacer(modifier = Modifier.height(36.dp))
 
-            // 1. Круглая темная плашка с жёлтой иконкой СМС-облачка внутри
             TMobileSmsBadgeIcon()
 
             Spacer(modifier = Modifier.height(22.dp))
