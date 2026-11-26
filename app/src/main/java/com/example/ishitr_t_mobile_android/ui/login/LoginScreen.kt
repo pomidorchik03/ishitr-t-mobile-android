@@ -23,7 +23,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -59,6 +61,11 @@ fun LoginScreenContent(
     onEvent: (LoginUiEvent) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val phoneFieldValue = TextFieldValue(
+        text = state.phoneNumber,
+        selection = TextRange(state.phoneNumber.length)
+    )
+
     Scaffold(
         modifier = modifier,
         containerColor = AppTheme.colorScheme.background,
@@ -83,7 +90,6 @@ fun LoginScreenContent(
 
             Spacer(modifier = Modifier.height(22.dp))
 
-            // 2. Заголовок «Т-Мобайл» и подзаголовок «Войдите или создайте аккаунт»
             Text(
                 text = state.brandTitle,
                 style = AppTheme.typography.authTitle,
@@ -115,8 +121,10 @@ fun LoginScreenContent(
                 Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingSmall))
 
                 BasicTextField(
-                    value = state.phoneNumber,
-                    onValueChange = { onEvent(LoginUiEvent.OnPhoneNumberChanged(it)) },
+                    value = phoneFieldValue,
+                    onValueChange = { newValue ->
+                        onEvent(LoginUiEvent.OnPhoneNumberChanged(newValue.text))
+                    },
                     singleLine = true,
                     textStyle = AppTheme.typography.phoneInputText.copy(
                         color = AppTheme.colorScheme.onSurface
@@ -138,6 +146,13 @@ fun LoginScreenContent(
                                 .padding(horizontal = 18.dp),
                             contentAlignment = Alignment.CenterStart
                         ) {
+                            if (state.phoneNumber.isEmpty()) {
+                                Text(
+                                    text = state.phonePlaceholder,
+                                    style = AppTheme.typography.phoneInputText,
+                                    color = AppTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                             innerTextField()
                         }
                     }
