@@ -18,9 +18,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,7 +27,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -38,59 +35,52 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ishitr_t_mobile_android.data.repository.TokenStorage
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ishitr_t_mobile_android.ui.theme.AppTheme
 import com.example.ishitr_t_mobile_android.ui.theme.IshitrtmobileandroidTheme
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileBackTopBar
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileOtpInputRow
 import com.example.ishitr_t_mobile_android.ui.theme.TMobilePrimaryButton
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileSmsBadgeIcon
+import org.koin.androidx.compose.koinViewModel
+import org.koin.core.parameter.parametersOf
 
 @Composable
 fun VerificationScreen(
-    phone: String = "",
-    tokenStorage: TokenStorage? = null,
-    onBackClick: () -> Unit = {},
-    onConfirmSuccess: () -> Unit = {},
-    onChangePhoneClick: () -> Unit = {}
+    phone: String,
+    onBackClick: () -> Unit,
+    onConfirmSuccess: () -> Unit,
+    onChangePhoneClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: VerificationViewModel = koinViewModel { parametersOf(phone) }
 ) {
-    val context = LocalContext.current
-    val resolvedTokenStorage = remember(tokenStorage, context) {
-        tokenStorage ?: TokenStorage(context.applicationContext)
-    }
-    val viewModel = remember(phone, resolvedTokenStorage) {
-        VerificationViewModel(
-            initialPhone = phone,
-            tokenStorage = resolvedTokenStorage
-        )
-    }
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     LaunchedEffect(phone) {
-        if (phone.isNotBlank()) {
-            viewModel.setPhoneNumber(phone)
-        }
+        viewModel.setPhoneNumber(phone)
     }
 
-    val uiState by viewModel.uiState.collectAsState()
-
     VerificationScreenContent(
-        state = uiState,
+        uiState = uiState,
         onEvent = { event ->
             when (event) {
                 VerificationUiEvent.OnBackClick -> onBackClick()
+                VerificationUiEvent.OnChangePhoneClick -> onChangePhoneClick()
                 VerificationUiEvent.OnConfirmClick -> {
                     viewModel.confirmAndSaveTokens(onSuccess = onConfirmSuccess)
                 }
-                VerificationUiEvent.OnChangePhoneClick -> onChangePhoneClick()
-                else -> viewModel.onEvent(event)
+                is VerificationUiEvent.OnOtpCodeChanged -> {
+                    viewModel.onEvent(event)
+                }
             }
-        }
+        },
+        modifier = modifier
     )
 }
 
 @Composable
 fun VerificationScreenContent(
-    state: VerificationUiState,
+    uiState: VerificationUiState,
     onEvent: (VerificationUiEvent) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -119,7 +109,7 @@ fun VerificationScreenContent(
             Spacer(modifier = Modifier.height(22.dp))
 
             Text(
-                text = state.title,
+                text = uiState.title,
                 style = AppTheme.typography.authTitle,
                 color = AppTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Center
@@ -128,7 +118,7 @@ fun VerificationScreenContent(
             Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingSmall))
 
             Text(
-                text = state.subtitlePrefix,
+                text = uiState.subtitlePrefix,
                 style = AppTheme.typography.authSubtitle,
                 color = AppTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -137,7 +127,7 @@ fun VerificationScreenContent(
             Spacer(modifier = Modifier.height(4.dp))
 
             Text(
-                text = state.phoneNumber,
+                text = uiState.phoneNumber,
                 style = AppTheme.typography.authPhoneHighlight,
                 color = AppTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center
@@ -146,7 +136,7 @@ fun VerificationScreenContent(
             Spacer(modifier = Modifier.height(28.dp))
 
             TMobileOtpInputRow(
-                code = state.otpCode,
+                code = uiState.otpCode,
                 onCodeChange = { onEvent(VerificationUiEvent.OnOtpCodeChanged(it)) }
             )
 
@@ -160,7 +150,7 @@ fun VerificationScreenContent(
                             fontWeight = FontWeight.Normal
                         )
                     ) {
-                        append(state.resendPrefixText)
+                        append(uiState.resendPrefixText)
                     }
                     withStyle(
                         SpanStyle(
@@ -168,7 +158,7 @@ fun VerificationScreenContent(
                             fontWeight = FontWeight.Bold
                         )
                     ) {
-                        append(state.resendTimerText)
+                        append(uiState.resendTimerText)
                     }
                 },
                 fontSize = 13.sp,
@@ -178,7 +168,7 @@ fun VerificationScreenContent(
             Spacer(modifier = Modifier.height(26.dp))
 
             TMobilePrimaryButton(
-                text = state.confirmButtonText,
+                text = uiState.confirmButtonText,
                 shape = AppTheme.shapes.actionButtonShape,
                 modifier = Modifier
                     .fillMaxWidth(0.92f)
@@ -189,7 +179,7 @@ fun VerificationScreenContent(
             Spacer(modifier = Modifier.height(20.dp))
 
             ChangePhoneButton(
-                text = state.changePhoneText,
+                text = uiState.changePhoneText,
                 onClick = { onEvent(VerificationUiEvent.OnChangePhoneClick) }
             )
         }
@@ -258,7 +248,7 @@ private fun ChangePhoneButton(
 private fun VerificationScreenPreview() {
     IshitrtmobileandroidTheme(darkTheme = true, dynamicColor = false) {
         VerificationScreenContent(
-            state = VerificationUiState(),
+            uiState = VerificationUiState(),
             onEvent = {}
         )
     }

@@ -1,0 +1,36 @@
+package com.example.ishitr_t_mobile_android.di
+
+import com.example.ishitr_t_mobile_android.data.repository.AuthRepository
+import com.example.ishitr_t_mobile_android.data.repository.TokenStorage
+import com.example.ishitr_t_mobile_android.ui.family.FamilyGroupViewModel
+import com.example.ishitr_t_mobile_android.ui.login.LoginViewModel
+import com.example.ishitr_t_mobile_android.ui.navig.AppStartupViewModel
+import com.example.ishitr_t_mobile_android.ui.stats.StatisticsViewModel
+import com.example.ishitr_t_mobile_android.ui.theme.UserRole
+import com.example.ishitr_t_mobile_android.ui.verification.VerificationViewModel
+import org.koin.android.ext.koin.androidContext
+import org.koin.core.module.dsl.viewModel
+
+import org.koin.dsl.module
+
+val appModule = module {
+    single { TokenStorage(androidContext()) }
+    single { AuthRepository(authService = get(), tokenStorage = get()) }
+
+    viewModel {
+        AppStartupViewModel(
+            tokenStorage = get(),
+            authRepository = get(),
+            sessionEventBus = get()
+        )
+    }
+    viewModel { LoginViewModel(authRepository = get()) }
+    viewModel { (phone: String) ->
+        VerificationViewModel(
+            initialPhone = phone,
+            authRepository = get()
+        )
+    }
+    viewModel { (role: UserRole) -> FamilyGroupViewModel(initialRole = role) }
+    viewModel { (role: UserRole) -> StatisticsViewModel(initialRole = role) }
+}

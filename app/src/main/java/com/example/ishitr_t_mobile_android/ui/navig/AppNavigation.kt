@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,7 +16,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +47,8 @@ import com.example.ishitr_t_mobile_android.ui.theme.AppTheme
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileBrandLogo
 import com.example.ishitr_t_mobile_android.ui.theme.UserRole
 import com.example.ishitr_t_mobile_android.ui.verification.VerificationScreen
+import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 
 private const val TRANSITION_DURATION_MS = 300
 
@@ -51,8 +58,7 @@ fun AppNavigation(
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
-    val tokenStorage = remember(context) { TokenStorage(context.applicationContext) }
-    val startupViewModel = remember(tokenStorage) { AppStartupViewModel(tokenStorage) }
+    val startupViewModel: AppStartupViewModel = koinViewModel()
     val startupAuthState by startupViewModel.authState.collectAsState()
 
     var currentRole by rememberSaveable { mutableStateOf(initialMockRole) }
@@ -73,121 +79,144 @@ fun AppNavigation(
                 }
             }
 
-            NavHost(
-                navController = navController,
-                startDestination = startDestination,
+            val snackbarHostState = remember { SnackbarHostState() }
+
+            LaunchedEffect(navController) {
+                startupViewModel.globalMessage.collect { message ->
+                    navController.navigate(AppRoute.Login.route) {
+                        popUpTo(navController.graph.id) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                    snackbarHostState.showSnackbar(message)
+                }
+            }
+
+            Scaffold(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(AppTheme.colorScheme.background)
                     .safeDrawingPadding(),
-                enterTransition = {
-                    slideIntoContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                        animationSpec = tween(TRANSITION_DURATION_MS)
-                    ) + fadeIn(animationSpec = tween(TRANSITION_DURATION_MS))
-                },
-                exitTransition = {
-                    slideOutOfContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                        animationSpec = tween(TRANSITION_DURATION_MS)
-                    ) + fadeOut(animationSpec = tween(TRANSITION_DURATION_MS))
-                },
-                popEnterTransition = {
-                    slideIntoContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.End,
-                        animationSpec = tween(TRANSITION_DURATION_MS)
-                    ) + fadeIn(animationSpec = tween(TRANSITION_DURATION_MS))
-                },
-                popExitTransition = {
-                    slideOutOfContainer(
-                        towards = AnimatedContentTransitionScope.SlideDirection.End,
-                        animationSpec = tween(TRANSITION_DURATION_MS)
-                    ) + fadeOut(animationSpec = tween(TRANSITION_DURATION_MS))
-                }
-            ) {
-                composable(AppRoute.Login.route) {
-                    LoginScreen(
-                        onBackClick = {
-                            activity?.finish()
-                        },
-                        onNavigateToVerification = { phone ->
-                            navController.navigateSingleTop(AppRoute.Verification.createRoute(phone))
-                        }
-                    )
-                }
-
-                composable(
-                    route = AppRoute.Verification.route,
-                    arguments = listOf(
-                        navArgument(AppRoute.Verification.ARG_PHONE) {
-                            type = NavType.StringType
-                            defaultValue = ""
-                        }
-                    )
-                ) { backStackEntry ->
-                    val encodedPhone = backStackEntry.arguments
-                        ?.getString(AppRoute.Verification.ARG_PHONE)
-                        .orEmpty()
-                    val phone = Uri.decode(encodedPhone)
-
-                    VerificationScreen(
-                        phone = phone,
-                        tokenStorage = tokenStorage,
-                        onBackClick = {
-                            navController.safePopBackStack()
-                        },
-                        onConfirmSuccess = {
-                            startupViewModel.onAuthorized()
-                            navController.navigate(AppRoute.Main.route) {
-                                popUpTo(navController.graph.id) { inclusive = true }
-                                launchSingleTop = true
+                snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+            ) { innerPadding ->
+                NavHost(
+                    navController = navController,
+                    startDestination = startDestination,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(AppTheme.colorScheme.background)
+                        .safeDrawingPadding(),
+                    enterTransition = {
+                        slideIntoContainer(
+                            towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                            animationSpec = tween(TRANSITION_DURATION_MS)
+                        ) + fadeIn(animationSpec = tween(TRANSITION_DURATION_MS))
+                    },
+                    exitTransition = {
+                        slideOutOfContainer(
+                            towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                            animationSpec = tween(TRANSITION_DURATION_MS)
+                        ) + fadeOut(animationSpec = tween(TRANSITION_DURATION_MS))
+                    },
+                    popEnterTransition = {
+                        slideIntoContainer(
+                            towards = AnimatedContentTransitionScope.SlideDirection.End,
+                            animationSpec = tween(TRANSITION_DURATION_MS)
+                        ) + fadeIn(animationSpec = tween(TRANSITION_DURATION_MS))
+                    },
+                    popExitTransition = {
+                        slideOutOfContainer(
+                            towards = AnimatedContentTransitionScope.SlideDirection.End,
+                            animationSpec = tween(TRANSITION_DURATION_MS)
+                        ) + fadeOut(animationSpec = tween(TRANSITION_DURATION_MS))
+                    }
+                ) {
+                    composable(AppRoute.Login.route) {
+                        LoginScreen(
+                            onBackClick = {
+                                activity?.finish()
+                            },
+                            onNavigateToVerification = { phone ->
+                                navController.navigateSingleTop(
+                                    AppRoute.Verification.createRoute(
+                                        phone
+                                    )
+                                )
                             }
-                        },
-                        onChangePhoneClick = {
-                            navController.safePopBackStack()
-                        }
-                    )
-                }
+                        )
+                    }
 
-                composable(AppRoute.Main.route) {
-                    MainScreen(
-                        userRole = currentRole,
-                        onRoleChange = { newRole -> currentRole = newRole },
-                        onNavigateToFamily = {
-                            navController.navigateSingleTop(AppRoute.Family.route)
-                        },
-                        onNavigateToStats = {
-                            navController.navigateSingleTop(AppRoute.Stats.route)
-                        },
-                        onLogoutClick = {
-                            startupViewModel.logout {
-                                navController.navigate(AppRoute.Login.route) {
+                    composable(
+                        route = AppRoute.Verification.route,
+                        arguments = listOf(
+                            navArgument(AppRoute.Verification.ARG_PHONE) {
+                                type = NavType.StringType
+                                defaultValue = ""
+                            }
+                        )
+                    ) { backStackEntry ->
+                        val encodedPhone = backStackEntry.arguments
+                            ?.getString(AppRoute.Verification.ARG_PHONE)
+                            .orEmpty()
+                        val phone = Uri.decode(encodedPhone)
+
+                        VerificationScreen(
+                            phone = phone,
+                            onBackClick = {
+                                navController.safePopBackStack()
+                            },
+                            onConfirmSuccess = {
+                                startupViewModel.onAuthorized()
+                                navController.navigate(AppRoute.Main.route) {
                                     popUpTo(navController.graph.id) { inclusive = true }
                                     launchSingleTop = true
                                 }
+                            },
+                            onChangePhoneClick = {
+                                navController.safePopBackStack()
                             }
-                        }
-                    )
-                }
+                        )
+                    }
 
-                composable(AppRoute.Family.route) {
-                    FamilyGroupScreen(
-                        userRole = currentRole,
-                        onRoleChange = { newRole -> currentRole = newRole },
-                        onBackClick = {
-                            navController.safePopBackStack()
-                        }
-                    )
-                }
+                    composable(AppRoute.Main.route) {
+                        MainScreen(
+                            userRole = currentRole,
+                            onRoleChange = { newRole -> currentRole = newRole },
+                            onNavigateToFamily = {
+                                navController.navigateSingleTop(AppRoute.Family.route)
+                            },
+                            onNavigateToStats = {
+                                navController.navigateSingleTop(AppRoute.Stats.route)
+                            },
+                            onLogoutClick = {
+                                startupViewModel.logout {
+                                    navController.navigate(AppRoute.Login.route) {
+                                        popUpTo(navController.graph.id) { inclusive = true }
+                                        launchSingleTop = true
+                                    }
+                                }
+                            }
+                        )
+                    }
 
-                composable(AppRoute.Stats.route) {
-                    StatisticsScreen(
-                        userRole = currentRole,
-                        onRoleChange = { newRole -> currentRole = newRole },
-                        onBackClick = {
-                            navController.safePopBackStack()
-                        }
-                    )
+                    composable(AppRoute.Family.route) {
+                        FamilyGroupScreen(
+                            userRole = currentRole,
+                            onRoleChange = { newRole -> currentRole = newRole },
+                            onBackClick = {
+                                navController.safePopBackStack()
+                            }
+                        )
+                    }
+
+                    composable(AppRoute.Stats.route) {
+                        StatisticsScreen(
+                            userRole = currentRole,
+                            onRoleChange = { newRole -> currentRole = newRole },
+                            onBackClick = {
+                                navController.safePopBackStack()
+                            }
+                        )
+                    }
                 }
             }
         }

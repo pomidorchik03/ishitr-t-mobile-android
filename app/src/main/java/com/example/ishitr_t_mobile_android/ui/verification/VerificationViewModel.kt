@@ -3,13 +3,13 @@ package com.example.ishitr_t_mobile_android.ui.verification
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.ishitr_t_mobile_android.data.network.NetworkResult
+import com.example.ishitr_t_mobile_android.data.repository.AuthRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.UUID
-import com.example.ishitr_t_mobile_android.data.repository.TokenStorage
 
 @Immutable
 data class VerificationUiState(
@@ -21,6 +21,7 @@ data class VerificationUiState(
     val resendTimerText: String = "0:42",
     val confirmButtonText: String = "Подтвердить",
     val changePhoneText: String = "Изменить номер",
+    val isLoading: Boolean = false,
     val errorMessage: String? = null
 )
 
@@ -31,10 +32,9 @@ sealed interface VerificationUiEvent {
     data object OnChangePhoneClick : VerificationUiEvent
 }
 
-
 class VerificationViewModel(
     initialPhone: String = "",
-    private val tokenStorage: TokenStorage? = null
+    private val authRepository: AuthRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -51,27 +51,42 @@ class VerificationViewModel(
     }
 
     fun confirmAndSaveTokens(onSuccess: () -> Unit) {
-        viewModelScope.launch {
-            val mockAccessToken = "access_${UUID.randomUUID()}"
-            val mockRefreshToken = "refresh_${UUID.randomUUID()}"
-            tokenStorage?.saveTokens(
-                accessToken = mockAccessToken,
-                refreshToken = mockRefreshToken
-            )
+        val state = _uiState.value
+        if (state.isLoading) return
+
+        val repo = authRepository
+        if (repo == null) {
             onSuccess()
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            when (val result = repo.verifyCode(state.phoneNumber, state.otpCode)) {
+                is NetworkResult.Success -> {
+                    _uiState.update { it.copy(isLoading = false) }
+                    onSuccess()
+                }
+                is NetworkResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = result.error.userMessage
+                        )
+                    }
+                }
+            }
         }
     }
-
 
     fun onEvent(event: VerificationUiEvent) {
         when (event) {
             VerificationUiEvent.OnBackClick,
-            VerificationUiEvent.OnChangePhoneClick -> {
-            }
+            VerificationUiEvent.OnChangePhoneClick -> Unit
             is VerificationUiEvent.OnOtpCodeChanged -> {
                 _uiState.update { it.copy(otpCode = event.code, errorMessage = null) }
             }
-            VerificationUiEvent.OnConfirmClick -> { }
+            VerificationUiEvent.OnConfirmClick -> Unit
         }
     }
 }
