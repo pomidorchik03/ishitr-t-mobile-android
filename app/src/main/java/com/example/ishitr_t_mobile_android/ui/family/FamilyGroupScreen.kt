@@ -1,7 +1,6 @@
 package com.example.ishitr_t_mobile_android.ui.family
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Scaffold
@@ -28,11 +26,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,9 +43,7 @@ import com.example.ishitr_t_mobile_android.ui.theme.TMobileBackTopBar
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileDangerButton
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileDashedEmptySlotCard
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileMenuRowCard
-import com.example.ishitr_t_mobile_android.ui.theme.TMobilePrimaryButton
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileRoleBadge
-import com.example.ishitr_t_mobile_android.ui.theme.TMobileRoleSwitcherBar
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileSurfaceCard
 import com.example.ishitr_t_mobile_android.ui.theme.UserRole
 import org.koin.androidx.compose.koinViewModel
@@ -62,6 +55,7 @@ fun FamilyGroupScreen(
     userRole: UserRole = UserRole.OWNER,
     onRoleChange: (UserRole) -> Unit = {},
     onBackClick: () -> Unit = {},
+    onNavigateToStats: () -> Unit = {},
     viewModel: FamilyGroupViewModel = koinViewModel { parametersOf(userRole) }
 ) {
     LaunchedEffect(userRole) {
@@ -79,6 +73,7 @@ fun FamilyGroupScreen(
                     onRoleChange(event.role)
                 }
                 FamilyGroupUiEvent.OnBackClick -> onBackClick()
+                FamilyGroupUiEvent.OnGroupStatsClick -> onNavigateToStats()
                 else -> viewModel.onEvent(event)
             }
         },
@@ -96,16 +91,10 @@ fun FamilyGroupScreenContent(
         modifier = modifier,
         containerColor = AppTheme.colorScheme.background,
         topBar = {
-            Column {
-                TMobileBackTopBar(
-                    title = state.topBarTitle,
-                    onBackClick = { onEvent(FamilyGroupUiEvent.OnBackClick) }
-                )
-                TMobileRoleSwitcherBar(
-                    currentRole = state.userRole,
-                    onRoleSelected = { onEvent(FamilyGroupUiEvent.OnRoleChanged(it)) }
-                )
-            }
+            TMobileBackTopBar(
+                title = state.topBarTitle,
+                onBackClick = { onEvent(FamilyGroupUiEvent.OnBackClick) }
+            )
         }
     ) { innerPadding ->
         Column(
@@ -118,18 +107,30 @@ fun FamilyGroupScreenContent(
                     vertical = AppTheme.dimensions.screenPaddingVertical
                 )
         ) {
-            MembersCountStatusBanner(
-                label = state.membersCounterLabel,
-                value = state.membersCounterValue
+            Text(
+                text = state.sectionHeader.uppercase(),
+                style = AppTheme.typography.cardOverline,
+                color = AppTheme.colorScheme.onSurfaceVariant
             )
+
+            Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingMedium))
+
+            state.members.forEachIndexed { index, member ->
+                FamilyMemberCard(
+                    member = member,
+                    viewerRole = state.userRole,
+                    onEditClick = { onEvent(FamilyGroupUiEvent.OnEditMemberClick(member.id)) }
+                )
+                if (index < state.members.lastIndex) {
+                    Spacer(modifier = Modifier.height(AppTheme.dimensions.cardSpacing))
+                }
+            }
 
             if (state.canShowAddMemberControls) {
                 Spacer(modifier = Modifier.height(AppTheme.dimensions.cardSpacing))
-                TMobilePrimaryButton(
-                    text = state.addMemberButtonText,
-                    enabled = !state.isLoading,
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { onEvent(FamilyGroupUiEvent.OnAddMemberClick) }
+                TMobileDashedEmptySlotCard(
+                    text = state.emptySlotText,
+                    onClick = { onEvent(FamilyGroupUiEvent.OnEmptySlotClick) }
                 )
             }
 
@@ -152,36 +153,6 @@ fun FamilyGroupScreenContent(
                 }
             }
 
-            Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingExtraLarge))
-
-            Text(
-                text = state.sectionHeader.uppercase(),
-                style = AppTheme.typography.cardOverline,
-                color = AppTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingMedium))
-
-            state.members.forEachIndexed { index, member ->
-                FamilyMemberCard(
-                    member = member,
-                    viewerRole = state.userRole,
-                    onEditClick = { onEvent(FamilyGroupUiEvent.OnEditMemberClick(member.id)) },
-                    onRemoveClick = { onEvent(FamilyGroupUiEvent.OnRemoveMemberClick(member.id)) }
-                )
-                if (index < state.members.lastIndex) {
-                    Spacer(modifier = Modifier.height(AppTheme.dimensions.cardSpacing))
-                }
-            }
-
-            if (state.canShowAddMemberControls) {
-                Spacer(modifier = Modifier.height(AppTheme.dimensions.cardSpacing))
-                TMobileDashedEmptySlotCard(
-                    text = state.emptySlotText,
-                    onClick = { onEvent(FamilyGroupUiEvent.OnEmptySlotClick) }
-                )
-            }
-
             state.statusMessage?.let { message ->
                 Spacer(modifier = Modifier.height(AppTheme.dimensions.cardSpacing))
                 TMobileAlertBanner(
@@ -201,19 +172,27 @@ fun FamilyGroupScreenContent(
             Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingLarge))
 
             TMobileMenuRowCard(
-                title = state.historyRowTitle,
-                leadingEmoji = "📋",
-                onClick = { onEvent(FamilyGroupUiEvent.OnHistoryClick) }
+                title = state.statsRowTitle,
+                leadingEmoji = null,
+                onClick = { onEvent(FamilyGroupUiEvent.OnGroupStatsClick) }
             )
 
-            if (state.canShowGroupSettings) {
+            if (state.canShowRenameGroup) {
                 Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingSmall))
                 TMobileMenuRowCard(
-                    title = state.settingsRowTitle,
+                    title = state.renameRowTitle,
                     leadingEmoji = null,
-                    onClick = { onEvent(FamilyGroupUiEvent.OnGroupSettingsClick) }
+                    onClick = { onEvent(FamilyGroupUiEvent.OnRenameGroupClick) }
                 )
             }
+
+            Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingSmall))
+
+            TMobileMenuRowCard(
+                title = state.historyRowTitle,
+                leadingEmoji = null,
+                onClick = { onEvent(FamilyGroupUiEvent.OnHistoryClick) }
+            )
 
             Spacer(modifier = Modifier.height(AppTheme.dimensions.cardSpacing))
 
@@ -226,53 +205,14 @@ fun FamilyGroupScreenContent(
 }
 
 @Composable
-private fun MembersCountStatusBanner(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(AppTheme.dimensions.statusPillHeight)
-            .clip(AppTheme.shapes.alertCardShape)
-            .background(AppTheme.colorScheme.surface),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = buildAnnotatedString {
-                withStyle(
-                    SpanStyle(
-                        color = AppTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.Normal
-                    )
-                ) {
-                    append(label)
-                }
-                withStyle(
-                    SpanStyle(
-                        color = AppTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                ) {
-                    append(value)
-                }
-            },
-            fontSize = 14.sp
-        )
-    }
-}
-
-@Composable
 private fun FamilyMemberCard(
     member: FamilyMemberUiModel,
     viewerRole: UserRole,
     onEditClick: () -> Unit,
-    onRemoveClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val canSeeLimitsAndUsage = viewerRole.isOwner || member.isCurrentUserForClientRole
-    val canEditOrRemoveMember = viewerRole.isOwner && !member.role.isOwner
+    val canEditMember = viewerRole.isOwner && !member.role.isOwner
 
     TMobileSurfaceCard(
         modifier = modifier
@@ -313,11 +253,13 @@ private fun FamilyMemberCard(
                         style = AppTheme.typography.memberName,
                         color = AppTheme.colorScheme.onSurface
                     )
-                    Spacer(modifier = Modifier.width(AppTheme.dimensions.spacingSmall))
-                    TMobileRoleBadge(
-                        text = member.role.label,
-                        isOwner = member.role.isOwner
-                    )
+                    if (member.role.isOwner) {
+                        Spacer(modifier = Modifier.width(AppTheme.dimensions.spacingSmall))
+                        TMobileRoleBadge(
+                            text = member.role.label,
+                            isOwner = true
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingTiny))
@@ -349,27 +291,15 @@ private fun FamilyMemberCard(
                 }
             }
 
-            if (canEditOrRemoveMember) {
+            if (canEditMember) {
                 Spacer(modifier = Modifier.width(AppTheme.dimensions.spacingSmall))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(AppTheme.dimensions.spacingSmall),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TMobileActionIconButton(
-                        icon = Icons.Default.Edit,
-                        containerColor = AppTheme.colorScheme.outline,
-                        iconColor = AppTheme.colorScheme.onSurfaceVariant,
-                        contentDescription = "Изменить лимит",
-                        onClick = onEditClick
-                    )
-                    TMobileActionIconButton(
-                        icon = Icons.Default.Close,
-                        containerColor = AppTheme.colorScheme.errorContainer,
-                        iconColor = AppTheme.colorScheme.tertiary,
-                        contentDescription = "Удалить участника",
-                        onClick = onRemoveClick
-                    )
-                }
+                TMobileActionIconButton(
+                    icon = Icons.Default.Edit,
+                    containerColor = AppTheme.colorScheme.outline,
+                    iconColor = AppTheme.colorScheme.onSurfaceVariant,
+                    contentDescription = "Изменить лимит",
+                    onClick = onEditClick
+                )
             }
         }
     }

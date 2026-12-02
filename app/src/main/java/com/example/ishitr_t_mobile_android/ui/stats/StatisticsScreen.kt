@@ -1,8 +1,6 @@
 package com.example.ishitr_t_mobile_android.ui.stats
 
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -46,11 +43,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ishitr_t_mobile_android.ui.main.toComposeColor
 import com.example.ishitr_t_mobile_android.ui.theme.AppTheme
 import com.example.ishitr_t_mobile_android.ui.theme.IshitrtmobileandroidTheme
+import com.example.ishitr_t_mobile_android.ui.theme.PeriodStackedBarItem
+import com.example.ishitr_t_mobile_android.ui.theme.StackedBarSegment
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileAlertBanner
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileBackTopBar
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileDropdownPill
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileMenuRowCard
-import com.example.ishitr_t_mobile_android.ui.theme.TMobileRoleSwitcherBar
+import com.example.ishitr_t_mobile_android.ui.theme.TMobilePeriodStackedBarChart
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileSegmentedPillToggle
 import com.example.ishitr_t_mobile_android.ui.theme.UserRole
 import org.koin.androidx.compose.koinViewModel
@@ -61,6 +60,7 @@ import kotlin.math.sin
 @Composable
 fun StatisticsScreen(
     userRole: UserRole = UserRole.OWNER,
+    initialMetric: StatsMetricType = StatsMetricType.GIGABYTES,
     onRoleChange: (UserRole) -> Unit = {},
     onBackClick: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -68,6 +68,10 @@ fun StatisticsScreen(
 ) {
     LaunchedEffect(userRole) {
         viewModel.setRole(userRole)
+    }
+
+    LaunchedEffect(initialMetric) {
+        viewModel.setInitialMetric(initialMetric)
     }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -102,16 +106,10 @@ fun StatisticsScreenContent(
         modifier = modifier,
         containerColor = AppTheme.colorScheme.background,
         topBar = {
-            Column {
-                TMobileBackTopBar(
-                    title = state.topBarTitle,
-                    onBackClick = { onEvent(StatisticsUiEvent.OnBackClick) }
-                )
-                TMobileRoleSwitcherBar(
-                    currentRole = state.userRole,
-                    onRoleSelected = { onEvent(StatisticsUiEvent.OnRoleChanged(it)) }
-                )
-            }
+            TMobileBackTopBar(
+                title = state.topBarTitle,
+                onBackClick = { onEvent(StatisticsUiEvent.OnBackClick) }
+            )
         }
     ) { innerPadding ->
         Column(
@@ -157,12 +155,37 @@ fun StatisticsScreenContent(
             Spacer(modifier = Modifier.height(AppTheme.dimensions.cardSpacing))
 
             Crossfade(
-                targetState = Pair(state.selectedChartMode, dataset.shares),
+                targetState = Triple(
+                    state.selectedChartMode,
+                    state.activeShares,
+                    state.selectedBarId
+                ),
                 label = "ChartAreaCrossfade"
-            ) { (chartMode, activeShares) ->
+            ) { (chartMode, activeShares, selectedBarId) ->
                 when (chartMode) {
                     StatsChartMode.DONUT -> FamilyDonutChart(shares = activeShares)
-                    StatsChartMode.BAR -> FamilyBarChart(shares = activeShares)
+                    StatsChartMode.BAR -> {
+                        val barItems = state.activePeriodBars.map { bar ->
+                            PeriodStackedBarItem(
+                                id = bar.id,
+                                label = bar.label,
+                                totalRatio = bar.totalRatio,
+                                segments = bar.shares.map { share ->
+                                    StackedBarSegment(
+                                        color = share.memberColor.toComposeColor(),
+                                        fraction = share.fraction
+                                    )
+                                }
+                            )
+                        }
+                        TMobilePeriodStackedBarChart(
+                            bars = barItems,
+                            selectedBarId = selectedBarId,
+                            onBarClick = { barId ->
+                                onEvent(StatisticsUiEvent.OnBarSelected(barId))
+                            }
+                        )
+                    }
                 }
             }
 
@@ -193,7 +216,7 @@ fun StatisticsScreenContent(
 
             Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingLarge))
 
-            StatsLegendList(shares = dataset.shares)
+            StatsLegendList(shares = state.activeShares)
 
             Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingLarge))
 
@@ -327,68 +350,6 @@ private fun FamilyDonutChart(
 }
 
 @Composable
-private fun FamilyBarChart(
-    shares: List<MemberConsumptionShareUiModel>,
-    modifier: Modifier = Modifier
-) {
-    val sortedShares = remember(shares) { shares.sortedBy { it.percentage } }
-    val maxFraction = remember(sortedShares) {
-        (sortedShares.maxOfOrNull { it.fraction } ?: 1f).coerceAtLeast(0.01f)
-    }
-    val maxBarHeight = 140.dp
-    val barShape = remember {
-        RoundedCornerShape(
-            topStartPercent = 50,
-            topEndPercent = 50,
-            bottomStartPercent = 0,
-            bottomEndPercent = 0
-        )
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(AppTheme.dimensions.chartAreaHeight),
-        contentAlignment = Alignment.BottomCenter
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.Bottom,
-            modifier = Modifier.padding(bottom = 6.dp)
-        ) {
-            sortedShares.forEach { share ->
-                val targetRatio = (share.fraction / maxFraction).coerceIn(0.2f, 1f)
-                val animatedRatio by animateFloatAsState(
-                    targetValue = targetRatio,
-                    animationSpec = tween(durationMillis = 350),
-                    label = "BarHeightAnimation"
-                )
-                val barHeight = maxBarHeight * animatedRatio
-
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Bottom
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(34.dp)
-                            .height(barHeight)
-                            .clip(barShape)
-                            .background(share.memberColor.toComposeColor())
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "${share.percentage}%",
-                        style = AppTheme.typography.chartPercentLabel,
-                        color = AppTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun ChartModeToggle(
     selectedMode: StatsChartMode,
     onModeSelected: (StatsChartMode) -> Unit,
@@ -503,7 +464,7 @@ private fun StatsLegendList(
                             append("${share.name} — ${share.percentage}% ")
                         }
                         withStyle(SpanStyle(color = AppTheme.colorScheme.onSurfaceVariant)) {
-                            append("(${share.formattedValue} · ${share.averageDailyText})")
+                            append("(${share.formattedValue})")
                         }
                     },
                     style = AppTheme.typography.legendItemText

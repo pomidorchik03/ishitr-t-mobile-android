@@ -2,6 +2,7 @@ package com.example.ishitr_t_mobile_android.ui.main
 
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
+import com.example.ishitr_t_mobile_android.ui.stats.StatsMetricType
 import com.example.ishitr_t_mobile_android.ui.theme.UserRole
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,7 +40,7 @@ data class MainUiState(
     val showLogoutDialog: Boolean = false,
 
     val ownerTrafficMetric: MetricUiModel = MetricUiModel(
-        label = "Интернет (общий пакет группы)",
+        label = "Интернет",
         mainValue = "12.4",
         suffix = "из 30 ГБ",
         progress = 0.41f,
@@ -48,7 +49,7 @@ data class MainUiState(
         statusEmoji = "⚡"
     ),
     val ownerMinutesMetric: MetricUiModel = MetricUiModel(
-        label = "Минуты (общий пакет группы)",
+        label = "Минуты",
         mainValue = "245",
         suffix = "из 600 мин",
         progress = 0.40f,
@@ -141,6 +142,7 @@ sealed interface MainUiEvent {
     data object OnNotificationsClick : MainUiEvent
     data object OnOpenFamilyGroupClick : MainUiEvent
     data object OnAddFamilyMemberClick : MainUiEvent
+    data class OnMetricClick(val metric: StatsMetricType) : MainUiEvent
     data object OnManageClick : MainUiEvent
     data object OnStatsClick : MainUiEvent
     data object OnAlertBannerClick : MainUiEvent
@@ -174,6 +176,7 @@ class MainViewModel(
             MainUiEvent.OnNotificationsClick -> { }
             MainUiEvent.OnOpenFamilyGroupClick -> { }
             MainUiEvent.OnAddFamilyMemberClick -> { }
+            is MainUiEvent.OnMetricClick -> { }
             MainUiEvent.OnManageClick -> { }
             MainUiEvent.OnStatsClick -> { }
             MainUiEvent.OnAlertBannerClick -> { }

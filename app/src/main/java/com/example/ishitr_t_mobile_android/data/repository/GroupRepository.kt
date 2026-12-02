@@ -119,15 +119,20 @@ class GroupRepository(
             .joinToString("") { it.first().uppercaseChar().toString() }
             .ifBlank { "?" }
 
-        val limitText = if (gbLimit != null || minutesLimit != null) {
-            val gbPart = gbLimit?.let { formatGb(it) } ?: "без лимита"
-            val minPart = minutesLimit?.let { "$it мин" } ?: "без лимита"
-            "Лимит: $gbPart · $minPart"
+        val limitText = if (gbLimit != null) {
+            val sharePercent = ((gbLimit / 30.0) * 100).toInt()
+            "Лимит: ${gbLimit.toInt()} ГБ ($sharePercent%)"
         } else {
             "Лимит: без ограничений"
         }
 
-        val usageText = "Использовано: ${formatGb(gbUsed)} · $minutesUsed мин"
+        val usageRatio = if (gbLimit != null && gbLimit > 0.0) gbUsed / gbLimit else 0.0
+        val usageText = if (gbLimit != null && gbLimit > 0) {
+            val usedPercent = ((gbUsed / gbLimit) * 100).toInt()
+            "Использовано ${String.format(Locale.US, "%.1f", gbUsed)} ГБ ($usedPercent%)"
+        } else {
+            "Использовано: ${String.format(Locale.US, "%.1f", gbUsed)} ГБ"
+        }
         val accent = when {
             isBlocked || (gbLimit != null && gbUsed >= gbLimit) -> MetricAccentType.TERTIARY_CORAL
             gbLimit != null && gbUsed / gbLimit >= 0.8 -> MetricAccentType.PRIMARY_YELLOW
@@ -148,7 +153,19 @@ class GroupRepository(
         )
     }
 
-    private fun formatGb(value: Double): String {
+    private fun formatCleanGb(value: Double): String {
+        return if (value % 1.0 == 0.0) {
+            "${value.toInt()} ГБ"
+        } else {
+            String.format(Locale.US, "%.1f ГБ", value)
+        }
+    }
+
+    private fun formatUsageGb(value: Double): String {
         return String.format(Locale.US, "%.1f ГБ", value)
+    }
+
+    private companion object {
+        const val TOTAL_GROUP_GB_POOL = 30.0
     }
 }

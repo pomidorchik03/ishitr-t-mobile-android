@@ -20,10 +20,11 @@ data class AppDimens(
     val authContentHorizontalPadding: Dp = 24.dp,
 
     // Card Spacing & Inner Padding
-    val cardSpacing: Dp = 12.dp,
-    val cardInnerPadding: Dp = 16.dp,
-    val familyCardInnerPadding: Dp = 16.dp,
-    val dayCardInnerPadding: Dp = 14.dp,
+    val cardSpacing: Dp = 14.dp,
+    val cardInnerPadding: Dp = 20.dp,
+    val familyCardInnerPadding: Dp = 20.dp,
+    val familyCardMinHeight: Dp = 144.dp,
+    val dayCardInnerPadding: Dp = 16.dp,
 
     // Radii
     val cardCornerRadius: Dp = 20.dp,

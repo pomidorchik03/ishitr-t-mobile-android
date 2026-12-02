@@ -7,6 +7,8 @@ import com.example.ishitr_t_mobile_android.data.network.NetworkResult
 import com.example.ishitr_t_mobile_android.data.repository.StatsRepository
 import com.example.ishitr_t_mobile_android.ui.main.MemberAvatarColor
 import com.example.ishitr_t_mobile_android.ui.theme.UserRole
+import java.util.Locale
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -50,9 +52,18 @@ data class DayHistoryUiModel(
 @Immutable
 data class MetricStatsDataset(
     val shares: List<MemberConsumptionShareUiModel>,
+    val periodBars: List<PeriodBarUiModel> = emptyList(),
     val forecastTitle: String,
     val forecastSubtitle: String,
     val recentDays: List<DayHistoryUiModel>
+)
+
+@Immutable
+data class PeriodBarUiModel(
+    val id: String,
+    val label: String,
+    val totalRatio: Float,
+    val shares: List<MemberConsumptionShareUiModel>
 )
 
 @Immutable
@@ -67,6 +78,7 @@ data class StatisticsUiState(
     val remoteDataset: MetricStatsDataset? = null,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
+    val selectedBarId: String = "p3",
 
     val ownerGbDataset: MetricStatsDataset = MetricStatsDataset(
         shares = listOf(
@@ -107,8 +119,8 @@ data class StatisticsUiState(
                 memberColor = MemberAvatarColor.ORANGE
             )
         ),
-        forecastTitle = "Прогноз исчерпания общего пакета",
-        forecastSubtitle = "При текущем темпе общий пакет группы закончится 25 октября",
+        forecastTitle = "Прогноз исчерпания",
+        forecastSubtitle = "При текущем темпе пакет закончится 25 октября",
         recentDays = listOf(
             DayHistoryUiModel(
                 dateText = "5 октября",
@@ -162,18 +174,18 @@ data class StatisticsUiState(
                 memberColor = MemberAvatarColor.ORANGE
             )
         ),
-        forecastTitle = "Прогноз исчерпания общего пакета",
-        forecastSubtitle = "При текущем темпе общего пакета минут хватит на 18 дней",
+        forecastTitle = "Прогноз исчерпания",
+        forecastSubtitle = "При текущем темпе пакет закончится 25 октября",
         recentDays = listOf(
             DayHistoryUiModel(
                 dateText = "5 октября",
                 totalText = "97 МИН",
-                breakdownText = "Мама 52 мин · Папа 45 мин"
+                breakdownText = "Мама 60 МИН · Папа 37 МИН"
             ),
             DayHistoryUiModel(
                 dateText = "4 октября",
-                totalText = "64 МИН",
-                breakdownText = "Папа 30 мин · Ребёнок 1 20 мин · Мама 14 мин"
+                totalText = "77 МИН",
+                breakdownText = "Ребёнок 1 25 МИН · Мама 52 МИН"
             )
         )
     ),
@@ -256,7 +268,7 @@ data class StatisticsUiState(
         get() = if (userRole.isOwner) "Статистика семьи" else "Моя статистика"
 
     val historyButtonText: String
-        get() = if (userRole.isOwner) "История изменений" else "История моих лимитов"
+        get() = if (userRole.isOwner) "История потреблений" else "История моих лимитов"
 
     val currentDataset: MetricStatsDataset
         get() = remoteDataset ?: when {
@@ -264,6 +276,24 @@ data class StatisticsUiState(
             userRole.isOwner && selectedMetric == StatsMetricType.MINUTES -> ownerMinutesDataset
             !userRole.isOwner && selectedMetric == StatsMetricType.GIGABYTES -> clientGbDataset
             else -> clientMinutesDataset
+        }
+
+    val activePeriodBars: List<PeriodBarUiModel>
+        get() = currentDataset.periodBars.ifEmpty {
+            defaultPeriodBars(
+                period = selectedPeriod,
+                metric = selectedMetric,
+                baseShares = currentDataset.shares
+            )
+        }
+
+    val activeShares: List<MemberConsumptionShareUiModel>
+        get() = if (selectedChartMode == StatsChartMode.BAR) {
+            activePeriodBars.find { it.id == selectedBarId }?.shares
+                ?: activePeriodBars.firstOrNull()?.shares
+                ?: currentDataset.shares
+        } else {
+            currentDataset.shares
         }
 }
 
@@ -274,6 +304,7 @@ sealed interface StatisticsUiEvent {
     data class OnMetricSelected(val metric: StatsMetricType) : StatisticsUiEvent
     data class OnPeriodSelected(val period: StatsPeriod) : StatisticsUiEvent
     data class OnChartModeSelected(val mode: StatsChartMode) : StatisticsUiEvent
+    data class OnBarSelected(val barId: String) : StatisticsUiEvent
     data object OnForecastClick : StatisticsUiEvent
     data object OnHistoryClick : StatisticsUiEvent
 }
@@ -286,13 +317,21 @@ class StatisticsViewModel(
     private val _uiState = MutableStateFlow(StatisticsUiState(userRole = initialRole))
     val uiState: StateFlow<StatisticsUiState> = _uiState.asStateFlow()
 
+    private var loadJob: Job? = null
+
     init {
+        loadStats()
+    }
+
+    fun setInitialMetric(metric: StatsMetricType) {
+        if (_uiState.value.selectedMetric == metric) return
+        _uiState.update { it.copy(selectedMetric = metric) }
         loadStats()
     }
 
     fun setRole(role: UserRole) {
         val roleChanged = _uiState.value.userRole != role
-        _uiState.update { it.copy(userRole = role, errorMessage = null) }
+        _uiState.update { it.copy(userRole = role) }
         if (roleChanged) {
             loadStats()
         }
@@ -301,7 +340,7 @@ class StatisticsViewModel(
     fun onEvent(event: StatisticsUiEvent) {
         when (event) {
             is StatisticsUiEvent.OnRoleChanged -> {
-                _uiState.update { it.copy(userRole = event.role, errorMessage = null) }
+                _uiState.update { it.copy(userRole = event.role) }
                 loadStats()
             }
             StatisticsUiEvent.OnBackClick -> Unit
@@ -309,20 +348,28 @@ class StatisticsViewModel(
                 _uiState.update { current ->
                     val nextIndex = (current.availableMonths.indexOf(current.selectedMonth) + 1) %
                             current.availableMonths.size
-                    current.copy(selectedMonth = current.availableMonths[nextIndex], errorMessage = null)
+                    current.copy(selectedMonth = current.availableMonths[nextIndex])
                 }
                 loadStats()
             }
             is StatisticsUiEvent.OnMetricSelected -> {
-                _uiState.update { it.copy(selectedMetric = event.metric, errorMessage = null) }
+                _uiState.update { it.copy(selectedMetric = event.metric) }
                 loadStats()
             }
             is StatisticsUiEvent.OnPeriodSelected -> {
-                _uiState.update { it.copy(selectedPeriod = event.period, errorMessage = null) }
+                _uiState.update {
+                    it.copy(
+                        selectedPeriod = event.period,
+                        selectedBarId = "p3"
+                    )
+                }
                 loadStats()
             }
             is StatisticsUiEvent.OnChartModeSelected -> {
                 _uiState.update { it.copy(selectedChartMode = event.mode) }
+            }
+            is StatisticsUiEvent.OnBarSelected -> {
+                _uiState.update { it.copy(selectedBarId = event.barId) }
             }
             StatisticsUiEvent.OnForecastClick -> Unit
             StatisticsUiEvent.OnHistoryClick -> Unit
@@ -330,8 +377,9 @@ class StatisticsViewModel(
     }
 
     fun loadStats() {
+        loadJob?.cancel()
         val current = _uiState.value
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             when (
                 val result = statsRepository.loadDataset(
@@ -360,5 +408,67 @@ class StatisticsViewModel(
                 }
             }
         }
+    }
+}
+
+private fun defaultPeriodBars(
+    period: StatsPeriod,
+    metric: StatsMetricType,
+    baseShares: List<MemberConsumptionShareUiModel>
+): List<PeriodBarUiModel> {
+    val buckets = when (period) {
+        StatsPeriod.WEEK -> listOf(
+            "p1" to ("Пн" to 0.62f),
+            "p2" to ("Вт" to 0.78f),
+            "p3" to ("Ср" to 1.00f),
+            "p4" to ("Чт" to 0.54f),
+            "p5" to ("Пт" to 0.84f),
+            "p6" to ("Сб" to 0.70f),
+            "p7" to ("Вс" to 0.48f)
+        )
+        StatsPeriod.MONTH -> listOf(
+            "p1" to ("1-6" to 0.85f),
+            "p2" to ("7-13" to 0.74f),
+            "p3" to ("14-20" to 1.00f),
+            "p4" to ("21-27" to 0.65f),
+            "p5" to ("28-30" to 0.46f)
+        )
+        StatsPeriod.YEAR -> listOf(
+            "p1" to ("Янв" to 0.68f),
+            "p2" to ("Фев" to 0.76f),
+            "p3" to ("Мар" to 1.00f),
+            "p4" to ("Апр" to 0.82f),
+            "p5" to ("Май" to 0.59f)
+        )
+    }
+
+    val stackOrder = listOf("mom", "child_2", "dad", "child_1")
+    val orderedBase = baseShares.sortedBy { share ->
+        val idx = stackOrder.indexOf(share.id)
+        if (idx >= 0) idx else Int.MAX_VALUE
+    }
+
+    return buckets.mapIndexed { bucketIdx, (id, labelAndRatio) ->
+        val (label, ratio) = labelAndRatio
+        val multiplier = 0.75f + (bucketIdx % 3) * 0.15f
+        val bucketShares = orderedBase.map { share ->
+            val scaledValue = when (metric) {
+                StatsMetricType.GIGABYTES -> {
+                    val raw = share.formattedValue.substringBefore(" ").toDoubleOrNull() ?: 5.0
+                    String.format(Locale.US, "%.1f ГБ", raw * ratio * multiplier)
+                }
+                StatsMetricType.MINUTES -> {
+                    val raw = share.formattedValue.substringBefore(" ").toIntOrNull() ?: 100
+                    "${(raw * ratio * multiplier).toInt().coerceAtLeast(1)} МИН"
+                }
+            }
+            share.copy(formattedValue = scaledValue)
+        }
+        PeriodBarUiModel(
+            id = id,
+            label = label,
+            totalRatio = ratio,
+            shares = bucketShares
+        )
     }
 }

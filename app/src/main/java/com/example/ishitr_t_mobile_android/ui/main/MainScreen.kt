@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -24,8 +25,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import com.example.ishitr_t_mobile_android.ui.stats.StatsMetricType
 import com.example.ishitr_t_mobile_android.ui.theme.AppTheme
 import com.example.ishitr_t_mobile_android.ui.theme.IshitrtmobileandroidTheme
+import com.example.ishitr_t_mobile_android.ui.theme.TMobileAddAvatarButton
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileAlertBanner
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileConfirmDialog
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileMetricCard
@@ -36,14 +39,15 @@ import com.example.ishitr_t_mobile_android.ui.theme.TMobileSecondaryButton
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileSurfaceCard
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileTopBar
 import com.example.ishitr_t_mobile_android.ui.theme.UserRole
+import org.koin.androidx.compose.koinViewModel
 
 @Composable
 fun MainScreen(
     userRole: UserRole = UserRole.OWNER,
     onRoleChange: (UserRole) -> Unit = {},
-    viewModel: MainViewModel = remember { MainViewModel(initialRole = userRole) },
+    viewModel: MainViewModel = koinViewModel(),
     onNavigateToFamily: () -> Unit = {},
-    onNavigateToStats: () -> Unit = {},
+    onNavigateToStats: (StatsMetricType) -> Unit = {},
     onLogoutClick: () -> Unit = {}
 ) {
     LaunchedEffect(userRole) {
@@ -66,7 +70,8 @@ fun MainScreen(
                 }
                 MainUiEvent.OnOpenFamilyGroupClick,
                 MainUiEvent.OnManageClick -> onNavigateToFamily()
-                MainUiEvent.OnStatsClick -> onNavigateToStats()
+                is MainUiEvent.OnMetricClick -> onNavigateToStats(event.metric)
+                MainUiEvent.OnStatsClick -> onNavigateToStats(StatsMetricType.GIGABYTES)
                 else -> viewModel.onEvent(event)
             }
         }
@@ -144,7 +149,8 @@ fun MainScreenContent(
                 progress = trafficMetric.progress,
                 accentColor = trafficMetric.accentType.toComposeColor(),
                 statusText = trafficMetric.statusText,
-                statusPrefixEmoji = trafficMetric.statusEmoji
+                statusPrefixEmoji = trafficMetric.statusEmoji,
+                onClick = { onEvent(MainUiEvent.OnMetricClick(StatsMetricType.GIGABYTES)) }
             )
 
             Spacer(modifier = Modifier.height(AppTheme.dimensions.cardSpacing))
@@ -156,29 +162,13 @@ fun MainScreenContent(
                 progress = minutesMetric.progress,
                 accentColor = minutesMetric.accentType.toComposeColor(),
                 statusText = minutesMetric.statusText,
-                statusPrefixEmoji = minutesMetric.statusEmoji
+                statusPrefixEmoji = minutesMetric.statusEmoji,
+                onClick = { onEvent(MainUiEvent.OnMetricClick(StatsMetricType.MINUTES)) }
             )
 
             Spacer(modifier = Modifier.height(AppTheme.dimensions.cardSpacing))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(AppTheme.dimensions.cardSpacing)
-            ) {
-                TMobilePrimaryButton(
-                    text = state.primaryActionButtonText,
-                    modifier = Modifier.weight(1f),
-                    onClick = { onEvent(MainUiEvent.OnManageClick) }
-                )
-                TMobileSecondaryButton(
-                    text = state.secondaryActionButtonText,
-                    modifier = Modifier.weight(1f),
-                    onClick = { onEvent(MainUiEvent.OnStatsClick) }
-                )
-            }
-
             alertBanner?.let { banner ->
-                Spacer(modifier = Modifier.height(AppTheme.dimensions.cardSpacing))
                 TMobileAlertBanner(
                     title = banner.title,
                     subtitle = banner.subtitle,
@@ -226,47 +216,51 @@ private fun MainFamilyGroupCard(
     modifier: Modifier = Modifier
 ) {
     TMobileSurfaceCard(
-        modifier = modifier,
-        innerPadding = AppTheme.dimensions.familyCardInnerPadding
+        modifier = modifier.heightIn(min = AppTheme.dimensions.familyCardMinHeight),
+        innerPadding = AppTheme.dimensions.familyCardInnerPadding,
+        onClick = onOpenClick
     ) {
-        Text(
-            text = familyGroup.overline.uppercase(),
-            style = AppTheme.typography.cardOverline,
-            color = AppTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingExtraSmall))
-        Text(
-            text = familyGroup.title,
-            style = AppTheme.typography.cardTitle,
-            color = AppTheme.colorScheme.onSurface
-        )
-        Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingLarge))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = AppTheme.dimensions.familyCardMinHeight - AppTheme.dimensions.familyCardInnerPadding * 2),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            TMobileOverlappingAvatars(
-                avatarColors = familyGroup.memberColors.map { it.toComposeColor() },
-                showAddButton = familyGroup.canShowAddButton(userRole),
-                onAddClick = if (userRole.isOwner) onAddMemberClick else null
-            )
+            Column {
+                Text(
+                    text = familyGroup.overline.uppercase(),
+                    style = AppTheme.typography.cardOverline,
+                    color = AppTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingExtraSmall))
+                Text(
+                    text = familyGroup.title,
+                    style = AppTheme.typography.cardTitle,
+                    color = AppTheme.colorScheme.onSurface
+                )
+            }
 
-            Spacer(modifier = Modifier.width(AppTheme.dimensions.spacingSmall))
+            Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingLarge))
 
-            Text(
-                text = familyGroup.membersCountText,
-                style = AppTheme.typography.greetingOverline.copy(fontWeight = FontWeight.Medium),
-                color = AppTheme.colorScheme.onSurfaceVariant
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TMobileOverlappingAvatars(
+                    avatarColors = familyGroup.memberColors.map { it.toComposeColor() },
+                    showAddButton = familyGroup.canShowAddButton(userRole)
+                )
 
-            Spacer(modifier = Modifier.weight(1f))
+                Spacer(modifier = Modifier.width(AppTheme.dimensions.spacingMedium))
 
-            TMobilePrimaryButton(
-                text = "Открыть",
-                isCompact = true,
-                onClick = onOpenClick
-            )
+                Text(
+                    text = familyGroup.membersCountText,
+                    style = AppTheme.typography.greetingOverline.copy(fontWeight = FontWeight.Medium),
+                    color = AppTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(modifier = Modifier.weight(1f))
+            }
         }
     }
 }

@@ -41,6 +41,7 @@ import com.example.ishitr_t_mobile_android.ui.family.FamilyGroupScreen
 import com.example.ishitr_t_mobile_android.ui.login.LoginScreen
 import com.example.ishitr_t_mobile_android.ui.main.MainScreen
 import com.example.ishitr_t_mobile_android.ui.stats.StatisticsScreen
+import com.example.ishitr_t_mobile_android.ui.stats.StatsMetricType
 import com.example.ishitr_t_mobile_android.ui.theme.AppTheme
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileBrandLogo
 import com.example.ishitr_t_mobile_android.ui.theme.UserRole
@@ -181,8 +182,8 @@ fun AppNavigation(
                             onNavigateToFamily = {
                                 navController.navigateSingleTop(AppRoute.Family.route)
                             },
-                            onNavigateToStats = {
-                                navController.navigateSingleTop(AppRoute.Stats.route)
+                            onNavigateToStats = { metric ->
+                                navController.navigateSingleTop(AppRoute.Stats.createRoute(metric))
                             },
                             onLogoutClick = {
                                 startupViewModel.logout {
@@ -201,13 +202,29 @@ fun AppNavigation(
                             onRoleChange = { newRole -> currentRole = newRole },
                             onBackClick = {
                                 navController.safePopBackStack()
+                            },
+                            onNavigateToStats = {
+                                navController.navigateSingleTop(AppRoute.Stats.createRoute())
                             }
                         )
                     }
 
-                    composable(AppRoute.Stats.route) {
+                    composable(
+                        route = AppRoute.Stats.route,
+                        arguments = listOf(
+                            navArgument(AppRoute.Stats.ARG_METRIC) {
+                                type = NavType.StringType
+                                defaultValue = StatsMetricType.GIGABYTES.name
+                            }
+                        )
+                    ) { backStackEntry ->
+                        val metricArg = backStackEntry.arguments?.getString(AppRoute.Stats.ARG_METRIC)
+                        val initialMetric = StatsMetricType.entries.find { it.name == metricArg }
+                            ?: StatsMetricType.GIGABYTES
+
                         StatisticsScreen(
                             userRole = currentRole,
+                            initialMetric = initialMetric,
                             onRoleChange = { newRole -> currentRole = newRole },
                             onBackClick = {
                                 navController.safePopBackStack()

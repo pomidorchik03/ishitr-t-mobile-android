@@ -7,6 +7,7 @@ import com.example.ishitr_t_mobile_android.ui.main.MemberAvatarColor
 import com.example.ishitr_t_mobile_android.ui.stats.DayHistoryUiModel
 import com.example.ishitr_t_mobile_android.ui.stats.MemberConsumptionShareUiModel
 import com.example.ishitr_t_mobile_android.ui.stats.MetricStatsDataset
+import com.example.ishitr_t_mobile_android.ui.stats.PeriodBarUiModel
 import com.example.ishitr_t_mobile_android.ui.stats.StatsMetricType
 import com.example.ishitr_t_mobile_android.ui.stats.StatsPeriod
 import com.example.ishitr_t_mobile_android.ui.theme.UserRole
@@ -121,6 +122,68 @@ class StatsRepository(
                 MemberAvatarColor.BLUE,
                 MemberAvatarColor.ORANGE
             )[index % 4]
+        }
+    }
+
+    private fun defaultPeriodBars(
+        period: StatsPeriod,
+        metric: StatsMetricType,
+        baseShares: List<MemberConsumptionShareUiModel>
+    ): List<PeriodBarUiModel> {
+        val buckets = when (period) {
+            StatsPeriod.WEEK -> listOf(
+                "p1" to ("Пн" to 0.62f),
+                "p2" to ("Вт" to 0.78f),
+                "p3" to ("Ср" to 1.00f),
+                "p4" to ("Чт" to 0.54f),
+                "p5" to ("Пт" to 0.84f),
+                "p6" to ("Сб" to 0.70f),
+                "p7" to ("Вс" to 0.48f)
+            )
+            StatsPeriod.MONTH -> listOf(
+                "p1" to ("1-6" to 0.85f),
+                "p2" to ("7-13" to 0.74f),
+                "p3" to ("14-20" to 1.00f),
+                "p4" to ("21-27" to 0.65f),
+                "p5" to ("28-30" to 0.46f)
+            )
+            StatsPeriod.YEAR -> listOf(
+                "p1" to ("Янв" to 0.68f),
+                "p2" to ("Фев" to 0.76f),
+                "p3" to ("Мар" to 1.00f),
+                "p4" to ("Апр" to 0.82f),
+                "p5" to ("Май" to 0.59f)
+            )
+        }
+
+        val stackOrder = listOf("mom", "child_2", "dad", "child_1")
+        val orderedBase = baseShares.sortedBy { share ->
+            val idx = stackOrder.indexOf(share.id)
+            if (idx >= 0) idx else Int.MAX_VALUE
+        }
+
+        return buckets.mapIndexed { bucketIdx, (id, labelAndRatio) ->
+            val (label, ratio) = labelAndRatio
+            val multiplier = 0.75f + (bucketIdx % 3) * 0.15f
+            val bucketShares = orderedBase.map { share ->
+                val scaledValue = when (metric) {
+                    StatsMetricType.GIGABYTES -> {
+                        val raw = share.formattedValue.substringBefore(" ").toDoubleOrNull() ?: 5.0
+                        String.format(java.util.Locale.US, "%.1f ГБ", raw * ratio * multiplier)
+                    }
+                    StatsMetricType.MINUTES -> {
+                        val raw = share.formattedValue.substringBefore(" ").toIntOrNull() ?: 100
+                        "${(raw * ratio * multiplier).toInt().coerceAtLeast(1)} МИН"
+                    }
+                }
+                share.copy(formattedValue = scaledValue)
+            }
+            PeriodBarUiModel(
+                id = id,
+                label = label,
+                totalRatio = ratio,
+                shares = bucketShares
+            )
         }
     }
 }

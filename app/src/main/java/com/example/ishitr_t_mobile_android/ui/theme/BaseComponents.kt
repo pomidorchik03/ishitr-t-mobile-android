@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,7 +65,17 @@ enum class UserRole(val title: String) {
         get() = this == OWNER
 }
 
+data class StackedBarSegment(
+    val color: Color,
+    val fraction: Float
+)
 
+data class PeriodStackedBarItem(
+    val id: String,
+    val label: String,
+    val totalRatio: Float,
+    val segments: List<StackedBarSegment>
+)
 
 @Composable
 fun TMobileRoleSwitcherBar(
@@ -390,11 +401,14 @@ fun TMobileMetricCard(
     containerColor: Color = AppTheme.colorScheme.surface,
     primaryTextColor: Color = AppTheme.colorScheme.onSurface,
     secondaryTextColor: Color = AppTheme.colorScheme.onSurfaceVariant,
-    trackColor: Color = AppTheme.colorScheme.outline
+    trackColor: Color = AppTheme.colorScheme.outline,
+    onClick: (() -> Unit)? = null
 ) {
     TMobileSurfaceCard(
         modifier = modifier,
-        containerColor = containerColor
+        containerColor = containerColor,
+        innerPadding = AppTheme.dimensions.cardInnerPadding,
+        onClick = onClick
     ) {
         Text(
             text = label,
@@ -402,7 +416,7 @@ fun TMobileMetricCard(
             color = secondaryTextColor
         )
 
-        Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingExtraSmall))
+        Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingSmall))
 
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
@@ -411,7 +425,7 @@ fun TMobileMetricCard(
                 color = primaryTextColor,
                 modifier = Modifier.alignByBaseline()
             )
-            Spacer(modifier = Modifier.width(AppTheme.dimensions.spacingExtraSmall))
+            Spacer(modifier = Modifier.width(AppTheme.dimensions.spacingSmall))
             Text(
                 text = suffix,
                 style = AppTheme.typography.metricCounterSuffix,
@@ -420,7 +434,7 @@ fun TMobileMetricCard(
             )
         }
 
-        Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingMedium))
+        Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingLarge))
 
         TMobileProgressBar(
             progress = progress,
@@ -428,7 +442,7 @@ fun TMobileMetricCard(
             trackColor = trackColor
         )
 
-        Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingSmall))
+        Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingMedium))
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (!statusPrefixEmoji.isNullOrEmpty()) {
@@ -496,10 +510,37 @@ fun TMobileOverlappingAvatars(
                     imageVector = Icons.Default.Add,
                     contentDescription = "Добавить",
                     tint = addButtonIconColor,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(10.dp)
                 )
             }
         }
+    }
+}
+
+@Composable
+fun TMobileAddAvatarButton(
+    modifier: Modifier = Modifier,
+    containerColor: Color = AppTheme.colorScheme.background,
+    iconColor: Color = AppTheme.colorScheme.onBackground,
+    onAddClick: (() -> Unit)? = null
+) {
+    Box(
+        modifier = modifier
+            .size(AppTheme.dimensions.avatarSize)
+            .clip(AppTheme.shapes.pillShape)
+            .background(containerColor)
+            .then(
+                if (onAddClick != null) Modifier.clickable(onClick = onAddClick)
+                else Modifier
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Default.Add,
+            contentDescription = "Добавить",
+            tint = iconColor,
+            modifier = Modifier.size(16.dp)
+        )
     }
 }
 
@@ -1015,4 +1056,88 @@ fun TMobileConfirmDialog(
             }
         }
     )
+}
+
+@Composable
+fun TMobilePeriodStackedBarChart(
+    bars: List<PeriodStackedBarItem>,
+    selectedBarId: String,
+    onBarClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    chartHeight: Dp = AppTheme.dimensions.chartAreaHeight,
+    maxBarHeight: Dp = 148.dp,
+    barWidth: Dp = 32.dp,
+    unselectedBarColor: Color = AppTheme.colorScheme.secondary.copy(alpha = 0.28f)
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(chartHeight),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.Bottom
+        ) {
+            bars.forEach { bar ->
+                val isSelected = bar.id == selectedBarId
+                val barHeight = maxBarHeight * bar.totalRatio.coerceIn(0.15f, 1f)
+
+                Column(
+                    modifier = Modifier
+                        .clip(AppTheme.shapes.actionIconShape)
+                        .clickable { onBarClick(bar.id) }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Bottom
+                ) {
+                    if (isSelected && bar.segments.isNotEmpty()) {
+                        val totalSegmentFraction = bar.segments
+                            .sumOf { it.fraction.toDouble() }
+                            .toFloat()
+                            .coerceAtLeast(0.01f)
+
+                        Column(
+                            modifier = Modifier
+                                .width(barWidth)
+                                .height(barHeight)
+                        ) {
+                            bar.segments.forEach { segment ->
+                                val weight = (segment.fraction / totalSegmentFraction)
+                                    .coerceAtLeast(0.02f)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(weight)
+                                        .background(segment.color)
+                                )
+                            }
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .width(barWidth)
+                                .height(barHeight)
+                                .background(unselectedBarColor)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text(
+                        text = bar.label,
+                        style = AppTheme.typography.chartPercentLabel,
+                        color = if (isSelected) {
+                            AppTheme.colorScheme.onSurface
+                        } else {
+                            AppTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
+            }
+        }
+    }
 }
