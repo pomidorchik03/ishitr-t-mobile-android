@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,7 +37,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.example.ishitr_t_mobile_android.data.repository.TokenStorage
 import com.example.ishitr_t_mobile_android.ui.family.FamilyGroupScreen
 import com.example.ishitr_t_mobile_android.ui.login.LoginScreen
 import com.example.ishitr_t_mobile_android.ui.main.MainScreen
@@ -48,7 +46,6 @@ import com.example.ishitr_t_mobile_android.ui.theme.TMobileBrandLogo
 import com.example.ishitr_t_mobile_android.ui.theme.UserRole
 import com.example.ishitr_t_mobile_android.ui.verification.VerificationScreen
 import org.koin.androidx.compose.koinViewModel
-import org.koin.compose.koinInject
 
 private const val TRANSITION_DURATION_MS = 300
 

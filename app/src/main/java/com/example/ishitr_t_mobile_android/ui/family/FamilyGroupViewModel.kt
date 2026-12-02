@@ -2,6 +2,9 @@ package com.example.ishitr_t_mobile_android.ui.family
 
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.ishitr_t_mobile_android.data.network.NetworkResult
+import com.example.ishitr_t_mobile_android.data.repository.GroupRepository
 import com.example.ishitr_t_mobile_android.ui.main.MemberAvatarColor
 import com.example.ishitr_t_mobile_android.ui.main.MetricAccentType
 import com.example.ishitr_t_mobile_android.ui.theme.UserRole
@@ -9,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 enum class FamilyMemberRole(val label: String, val isOwner: Boolean) {
     OWNER(label = "Владелец", isOwner = true),
@@ -31,6 +35,7 @@ data class FamilyMemberUiModel(
 
 @Immutable
 data class FamilyGroupUiState(
+    val groupId: String = "group_1",
     val userRole: UserRole = UserRole.OWNER,
     val maxMembers: Int = 4,
     val addMemberButtonText: String = "+ Добавить участника",
@@ -72,6 +77,7 @@ data class FamilyGroupUiState(
         )
     ),
     val emptySlotText: String = "+ Свободное место для участника",
+    val isLoading: Boolean = false,
     val statusMessage: String? = null
 ) {
     val topBarTitle: String
@@ -86,15 +92,9 @@ data class FamilyGroupUiState(
     val isGroupFull: Boolean
         get() = members.size >= maxMembers
 
-    /**
-     * Кнопка добавления участника и свободный слот видны ТОЛЬКО Владельцу, когда в группе < 4 человек.
-     */
     val canShowAddMemberControls: Boolean
         get() = userRole.isOwner && !isGroupFull
 
-    /**
-     * Заглушка «Превышен лимит участников семейной группы» видна Владельцу при 4 участниках.
-     */
     val canShowMaxMembersStub: Boolean
         get() = userRole.isOwner && isGroupFull
 
@@ -111,9 +111,6 @@ data class FamilyGroupUiState(
         get() = if (userRole.isOwner) "Расформировать группу" else "Покинуть группу"
 }
 
-/**
- * События экрана «Управление группой» (UDF: State Down, Events Up).
- */
 sealed interface FamilyGroupUiEvent {
     data class OnRoleChanged(val role: UserRole) : FamilyGroupUiEvent
     data object OnBackClick : FamilyGroupUiEvent
@@ -126,68 +123,63 @@ sealed interface FamilyGroupUiEvent {
     data object OnBottomDangerActionClick : FamilyGroupUiEvent
 }
 
-/**
- * ViewModel экрана «Управление группой» в пакете com.example.ishitr_t_mobile_android.ui.family.
- */
 class FamilyGroupViewModel(
-    initialRole: UserRole = UserRole.OWNER
+    initialRole: UserRole = UserRole.OWNER,
+    private val groupRepository: GroupRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(FamilyGroupUiState(userRole = initialRole))
     val uiState: StateFlow<FamilyGroupUiState> = _uiState.asStateFlow()
 
+    init {
+        refreshGroup()
+    }
+
     fun setRole(role: UserRole) {
+        val roleChanged = _uiState.value.userRole != role
         _uiState.update { it.copy(userRole = role, statusMessage = null) }
+        if (roleChanged) {
+            refreshGroup()
+        }
+    }
+
+    fun refreshGroup() {
+        val role = _uiState.value.userRole
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            when (val result = groupRepository.getCurrentGroup(viewerRole = role)) {
+                is NetworkResult.Success -> {
+                    _uiState.update { current ->
+                        result.data.copy(
+                            userRole = current.userRole,
+                            isLoading = false,
+                            statusMessage = current.statusMessage
+                        )
+                    }
+                }
+                is NetworkResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            statusMessage = result.error.userMessage
+                        )
+                    }
+                }
+            }
+        }
     }
 
     fun onEvent(event: FamilyGroupUiEvent) {
         when (event) {
             is FamilyGroupUiEvent.OnRoleChanged -> {
                 _uiState.update { it.copy(userRole = event.role, statusMessage = null) }
+                refreshGroup()
             }
-            FamilyGroupUiEvent.OnBackClick -> { }
+            FamilyGroupUiEvent.OnBackClick -> Unit
             FamilyGroupUiEvent.OnAddMemberClick,
-            FamilyGroupUiEvent.OnEmptySlotClick -> {
-                _uiState.update { current ->
-                    if (!current.userRole.isOwner || current.isGroupFull) {
-                        current
-                    } else {
-                        val newMember = FamilyMemberUiModel(
-                            id = "child_2",
-                            initials = "Р2",
-                            avatarColor = MemberAvatarColor.ORANGE,
-                            name = "Ребёнок 2",
-                            role = FamilyMemberRole.MEMBER,
-                            limitText = "Лимит: 5 ГБ (17%) · 100 мин",
-                            usageText = "Использовано: 0.9 ГБ · 29 мин",
-                            usageAccent = MetricAccentType.SECONDARY_MINT
-                        )
-                        current.copy(
-                            members = current.members + newMember,
-                            statusMessage = "Участник «Ребёнок 2» добавлен в группу"
-                        )
-                    }
-                }
-            }
-            is FamilyGroupUiEvent.OnEditMemberClick -> {
-                _uiState.update { current ->
-                    if (!current.userRole.isOwner) return@update current
-                    val target = current.members.find { it.id == event.memberId }
-                    current.copy(
-                        statusMessage = "Изменение лимита для «${target?.name.orEmpty()}» (5%–100% или «Не задан»)"
-                    )
-                }
-            }
-            is FamilyGroupUiEvent.OnRemoveMemberClick -> {
-                _uiState.update { current ->
-                    if (!current.userRole.isOwner) return@update current
-                    val updated = current.members.filterNot { it.id == event.memberId && !it.role.isOwner }
-                    current.copy(
-                        members = updated,
-                        statusMessage = "Участник исключен, его остаток возвращен в общий пакет группы"
-                    )
-                }
-            }
+            FamilyGroupUiEvent.OnEmptySlotClick -> handleAddMember()
+            is FamilyGroupUiEvent.OnEditMemberClick -> handleEditMember(event.memberId)
+            is FamilyGroupUiEvent.OnRemoveMemberClick -> handleRemoveMember(event.memberId)
             FamilyGroupUiEvent.OnHistoryClick -> {
                 _uiState.update { current ->
                     val msg = if (current.userRole.isOwner) {
@@ -206,14 +198,145 @@ class FamilyGroupViewModel(
                     )
                 }
             }
-            FamilyGroupUiEvent.OnBottomDangerActionClick -> {
-                _uiState.update { current ->
-                    val msg = if (current.userRole.isOwner) {
-                        "Подтверждение расформирования группы (владелец не может выйти без передачи прав: OWNER_CANNOT_LEAVE)"
-                    } else {
-                        "Выход из семейной группы (Покинуть группу)"
+            FamilyGroupUiEvent.OnBottomDangerActionClick -> handleBottomDangerAction()
+        }
+    }
+
+    private fun handleAddMember() {
+        val current = _uiState.value
+        if (!current.userRole.isOwner || current.isGroupFull || current.isLoading) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, statusMessage = null) }
+            when (
+                val result = groupRepository.addMember(
+                    groupId = current.groupId,
+                    phone = "+79997778899",
+                    name = "Ребёнок 2",
+                    viewerRole = current.userRole
+                )
+            ) {
+                is NetworkResult.Success -> {
+                    _uiState.update {
+                        result.data.copy(
+                            userRole = current.userRole,
+                            isLoading = false,
+                            statusMessage = "Участник добавлен в группу"
+                        )
                     }
-                    current.copy(statusMessage = msg)
+                }
+                is NetworkResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            statusMessage = result.error.userMessage
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun handleEditMember(memberId: String) {
+        val current = _uiState.value
+        if (!current.userRole.isOwner || current.isLoading) return
+        val target = current.members.find { it.id == memberId }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, statusMessage = null) }
+            when (
+                val result = groupRepository.setLimit(
+                    groupId = current.groupId,
+                    memberId = memberId,
+                    gbLimit = 12.0,
+                    minutesLimit = 250,
+                    viewerRole = current.userRole
+                )
+            ) {
+                is NetworkResult.Success -> {
+                    _uiState.update {
+                        result.data.copy(
+                            userRole = current.userRole,
+                            isLoading = false,
+                            statusMessage = "Лимит для «${target?.name.orEmpty()}» обновлён"
+                        )
+                    }
+                }
+                is NetworkResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            statusMessage = result.error.userMessage
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun handleRemoveMember(memberId: String) {
+        val current = _uiState.value
+        if (!current.userRole.isOwner || current.isLoading) return
+        if (current.members.any { it.id == memberId && it.role.isOwner }) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, statusMessage = null) }
+            when (
+                val result = groupRepository.removeMember(
+                    groupId = current.groupId,
+                    memberId = memberId,
+                    viewerRole = current.userRole
+                )
+            ) {
+                is NetworkResult.Success -> {
+                    _uiState.update {
+                        result.data.copy(
+                            userRole = current.userRole,
+                            isLoading = false,
+                            statusMessage = "Участник исключён, его остаток возвращён в общий пакет группы"
+                        )
+                    }
+                }
+                is NetworkResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            statusMessage = result.error.userMessage
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun handleBottomDangerAction() {
+        val current = _uiState.value
+        if (!current.userRole.isOwner) {
+            _uiState.update {
+                it.copy(statusMessage = "Выход из семейной группы (Покинуть группу)")
+            }
+            return
+        }
+        if (current.isLoading) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, statusMessage = null) }
+            when (val result = groupRepository.deleteGroup(groupId = current.groupId)) {
+                is NetworkResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            statusMessage = "Группа расформирована"
+                        )
+                    }
+                }
+                is NetworkResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            statusMessage = result.error.userMessage
+                        )
+                    }
                 }
             }
         }

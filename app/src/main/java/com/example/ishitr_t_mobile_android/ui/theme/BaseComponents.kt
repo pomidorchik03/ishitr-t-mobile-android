@@ -248,6 +248,7 @@ fun TMobileSurfaceCard(
 fun TMobilePrimaryButton(
     text: String,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     containerColor: Color = AppTheme.colorScheme.primary,
     contentColor: Color = AppTheme.colorScheme.onPrimary,
     shape: androidx.compose.ui.graphics.Shape = AppTheme.shapes.pillShape,
@@ -268,6 +269,7 @@ fun TMobilePrimaryButton(
 
     Button(
         onClick = onClick,
+        enabled = enabled,
         modifier = modifier.height(buttonHeight),
         shape = shape,
         colors = ButtonDefaults.buttonColors(

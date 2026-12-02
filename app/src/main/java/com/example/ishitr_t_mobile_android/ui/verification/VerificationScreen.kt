@@ -84,6 +84,8 @@ fun VerificationScreenContent(
     onEvent: (VerificationUiEvent) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val hasError = !uiState.errorMessage.isNullOrBlank()
+
     Scaffold(
         modifier = modifier,
         containerColor = AppTheme.colorScheme.background,
@@ -137,9 +139,19 @@ fun VerificationScreenContent(
 
             TMobileOtpInputRow(
                 code = uiState.otpCode,
+                enabled = !uiState.isLoading,
                 onCodeChange = { onEvent(VerificationUiEvent.OnOtpCodeChanged(it)) }
             )
 
+            if (hasError) {
+                Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingMedium))
+                Text(
+                    text = uiState.errorMessage.orEmpty(),
+                    style = AppTheme.typography.warningSubtitle,
+                    color = AppTheme.colorScheme.error,
+                    textAlign = TextAlign.Center
+                )
+            }
             Spacer(modifier = Modifier.height(24.dp))
 
             Text(
@@ -168,8 +180,9 @@ fun VerificationScreenContent(
             Spacer(modifier = Modifier.height(26.dp))
 
             TMobilePrimaryButton(
-                text = uiState.confirmButtonText,
+                text = if (uiState.isLoading) "Проверка..." else uiState.confirmButtonText,
                 shape = AppTheme.shapes.actionButtonShape,
+                enabled = !uiState.isLoading,
                 modifier = Modifier
                     .fillMaxWidth(0.92f)
                     .height(AppTheme.dimensions.authButtonHeight),

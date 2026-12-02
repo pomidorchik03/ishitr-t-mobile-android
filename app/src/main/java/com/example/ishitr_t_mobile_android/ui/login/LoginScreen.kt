@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -29,26 +30,37 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ishitr_t_mobile_android.ui.theme.AppTheme
 import com.example.ishitr_t_mobile_android.ui.theme.IshitrtmobileandroidTheme
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileBackTopBar
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileBrandLogo
 import com.example.ishitr_t_mobile_android.ui.theme.TMobilePrimaryButton
+import org.koin.androidx.compose.koinViewModel
 
 @Composable
 fun LoginScreen(
-    viewModel: LoginViewModel = remember { LoginViewModel() },
+    viewModel: LoginViewModel = koinViewModel(),
     onBackClick: () -> Unit = {},
     onNavigateToVerification: (String) -> Unit = {}
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(viewModel) {
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                is LoginUiEffect.NavigateToVerification -> {
+                    onNavigateToVerification(effect.phone)
+                }
+            }
+        }
+    }
 
     LoginScreenContent(
         state = uiState,
         onEvent = { event ->
             when (event) {
                 LoginUiEvent.OnBackClick -> onBackClick()
-                LoginUiEvent.OnGetCodeClick -> onNavigateToVerification(uiState.phoneNumber)
                 else -> viewModel.onEvent(event)
             }
         }
@@ -65,6 +77,12 @@ fun LoginScreenContent(
         text = state.phoneNumber,
         selection = TextRange(state.phoneNumber.length)
     )
+    val hasError = !state.errorMessage.isNullOrBlank()
+    val inputBorderColor = if (hasError) {
+        AppTheme.colorScheme.error
+    } else {
+        AppTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+    }
 
     Scaffold(
         modifier = modifier,
@@ -125,6 +143,7 @@ fun LoginScreenContent(
                     onValueChange = { newValue ->
                         onEvent(LoginUiEvent.OnPhoneNumberChanged(newValue.text))
                     },
+                    enabled = !state.isLoading,
                     singleLine = true,
                     textStyle = AppTheme.typography.phoneInputText.copy(
                         color = AppTheme.colorScheme.onSurface
@@ -140,7 +159,7 @@ fun LoginScreenContent(
                                 .background(AppTheme.colorScheme.surface)
                                 .border(
                                     width = 1.5.dp,
-                                    color = AppTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                                    color = inputBorderColor,
                                     shape = AppTheme.shapes.inputFieldShape
                                 )
                                 .padding(horizontal = 18.dp),
@@ -161,17 +180,22 @@ fun LoginScreenContent(
                 Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingMedium))
 
                 Text(
-                    text = state.phoneHelperText,
+                    text = state.errorMessage ?: state.phoneHelperText,
                     style = AppTheme.typography.warningSubtitle,
-                    color = AppTheme.colorScheme.onSurfaceVariant
+                    color = if (hasError) {
+                        AppTheme.colorScheme.error
+                    } else {
+                        AppTheme.colorScheme.onSurfaceVariant
+                    }
                 )
             }
 
             Spacer(modifier = Modifier.height(28.dp))
 
             TMobilePrimaryButton(
-                text = state.submitButtonText,
+                text = if (state.isLoading) "Отправка..." else state.submitButtonText,
                 shape = AppTheme.shapes.actionButtonShape,
+                enabled = !state.isLoading && state.phoneNumber.isNotBlank(),
                 modifier = Modifier
                     .fillMaxWidth(0.92f)
                     .height(AppTheme.dimensions.authButtonHeight),
@@ -183,10 +207,13 @@ fun LoginScreenContent(
 
 @Preview(showBackground = true, backgroundColor = 0xFF1A1A1A, widthDp = 390, heightDp = 844)
 @Composable
-private fun LoginScreenPreview() {
+private fun LoginContentPreview() {
     IshitrtmobileandroidTheme(darkTheme = true, dynamicColor = false) {
         LoginScreenContent(
-            state = LoginUiState(),
+            state = LoginUiState(
+                phoneNumber = "+7 (999) 123-45-67",
+                errorMessage = "Нет подключения к интернету. Проверьте сеть."
+            ),
             onEvent = {}
         )
     }

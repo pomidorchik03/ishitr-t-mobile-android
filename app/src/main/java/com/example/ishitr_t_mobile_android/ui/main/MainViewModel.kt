@@ -2,7 +2,6 @@ package com.example.ishitr_t_mobile_android.ui.main
 
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
-import com.example.ishitr_t_mobile_android.ui.navig.AppRoute
 import com.example.ishitr_t_mobile_android.ui.theme.UserRole
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

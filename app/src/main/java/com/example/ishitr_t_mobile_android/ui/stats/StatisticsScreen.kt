@@ -25,7 +25,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -43,6 +42,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ishitr_t_mobile_android.ui.main.toComposeColor
 import com.example.ishitr_t_mobile_android.ui.theme.AppTheme
 import com.example.ishitr_t_mobile_android.ui.theme.IshitrtmobileandroidTheme
@@ -53,6 +53,8 @@ import com.example.ishitr_t_mobile_android.ui.theme.TMobileMenuRowCard
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileRoleSwitcherBar
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileSegmentedPillToggle
 import com.example.ishitr_t_mobile_android.ui.theme.UserRole
+import org.koin.androidx.compose.koinViewModel
+import org.koin.core.parameter.parametersOf
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -60,14 +62,15 @@ import kotlin.math.sin
 fun StatisticsScreen(
     userRole: UserRole = UserRole.OWNER,
     onRoleChange: (UserRole) -> Unit = {},
-    viewModel: StatisticsViewModel = remember { StatisticsViewModel(initialRole = userRole) },
-    onBackClick: () -> Unit = {}
+    onBackClick: () -> Unit = {},
+    modifier: Modifier = Modifier,
+    viewModel: StatisticsViewModel = koinViewModel { parametersOf(userRole) }
 ) {
     LaunchedEffect(userRole) {
         viewModel.setRole(userRole)
     }
 
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     StatisticsScreenContent(
         state = uiState,
@@ -80,13 +83,11 @@ fun StatisticsScreen(
                 StatisticsUiEvent.OnBackClick -> onBackClick()
                 else -> viewModel.onEvent(event)
             }
-        }
+        },
+        modifier = modifier
     )
 }
 
-/**
- * Stateless-верстка экрана статистики с поддержкой ролей OWNER / CLIENT.
- */
 @Composable
 fun StatisticsScreenContent(
     state: StatisticsUiState,
@@ -123,7 +124,6 @@ fun StatisticsScreenContent(
                     vertical = AppTheme.dimensions.screenPaddingVertical
                 )
         ) {
-            // 2. Top Controls Row: слева «Сентябрь ▼», справа [ ГБ | Минуты ]
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(AppTheme.dimensions.cardSpacing),
@@ -145,9 +145,17 @@ fun StatisticsScreenContent(
                 )
             }
 
+            state.errorMessage?.let { errorText ->
+                Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingSmall))
+                Text(
+                    text = errorText,
+                    style = AppTheme.typography.warningSubtitle,
+                    color = AppTheme.colorScheme.error
+                )
+            }
+
             Spacer(modifier = Modifier.height(AppTheme.dimensions.cardSpacing))
 
-            // 3. Chart Area (Donut Chart / Bar Chart с плавным переключением)
             Crossfade(
                 targetState = Pair(state.selectedChartMode, dataset.shares),
                 label = "ChartAreaCrossfade"
@@ -160,7 +168,6 @@ fun StatisticsScreenContent(
 
             Spacer(modifier = Modifier.height(AppTheme.dimensions.cardSpacing))
 
-            // 4. Chart Control Bar: слева широкая капсула [ Нед | Мес | Год ], справа [ ⭕ | 📊 ]
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(AppTheme.dimensions.cardSpacing),
@@ -186,12 +193,10 @@ fun StatisticsScreenContent(
 
             Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingLarge))
 
-            // 5. Legend List (для OWNER — все участники + среднее каждого; для CLIENT — только своё потребление и остаток)
             StatsLegendList(shares = dataset.shares)
 
             Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingLarge))
 
-            // 6. Forecast Card (Групповой прогноз для OWNER / Личный прогноз для CLIENT)
             TMobileAlertBanner(
                 title = dataset.forecastTitle,
                 subtitle = dataset.forecastSubtitle,
@@ -201,7 +206,6 @@ fun StatisticsScreenContent(
 
             Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingExtraLarge))
 
-            // 7. Recent Days Section (История по дням)
             Text(
                 text = state.recentDaysHeader.uppercase(),
                 style = AppTheme.typography.cardOverline,
@@ -228,9 +232,6 @@ fun StatisticsScreenContent(
     }
 }
 
-/**
- * Вариант А — Donut Chart (Кольцевая диаграмма со скругленными концами сегментов внахлест)
- */
 @Composable
 private fun FamilyDonutChart(
     shares: List<MemberConsumptionShareUiModel>,
@@ -325,9 +326,6 @@ private fun FamilyDonutChart(
     }
 }
 
-/**
- * Вариант Б — Bar Chart (Столбчатая гистограмма с полукруглым куполом сверху и плоским основанием)
- */
 @Composable
 private fun FamilyBarChart(
     shares: List<MemberConsumptionShareUiModel>,
@@ -390,9 +388,6 @@ private fun FamilyBarChart(
     }
 }
 
-/**
- * Переключатель вида диаграммы [ ⭕ | 📊 ]
- */
 @Composable
 private fun ChartModeToggle(
     selectedMode: StatsChartMode,
@@ -482,9 +477,6 @@ private fun ChartModeToggle(
     }
 }
 
-/**
- * 5. Legend List (Легенда участников + среднее потребление)
- */
 @Composable
 private fun StatsLegendList(
     shares: List<MemberConsumptionShareUiModel>,

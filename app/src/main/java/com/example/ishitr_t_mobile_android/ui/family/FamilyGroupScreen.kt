@@ -23,9 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +36,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ishitr_t_mobile_android.ui.main.MemberAvatarColor
 import com.example.ishitr_t_mobile_android.ui.main.MetricAccentType
 import com.example.ishitr_t_mobile_android.ui.main.toComposeColor
@@ -54,30 +53,22 @@ import com.example.ishitr_t_mobile_android.ui.theme.TMobileRoleBadge
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileRoleSwitcherBar
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileSurfaceCard
 import com.example.ishitr_t_mobile_android.ui.theme.UserRole
+import org.koin.androidx.compose.koinViewModel
+import org.koin.core.parameter.parametersOf
 
-/**
- * Точка входа экрана «Управление группой» (FamilyGroupScreen).
- * Принимает моковую роль `userRole: UserRole` (по умолчанию `UserRole.OWNER`) и скрывает/показывает
- * элементы управления согласно матрице видимости:
- * - Кнопка «+ Добавить участника» и свободный слот — только для `UserRole.OWNER` (при < 4 участниках);
- * - Заглушка «Превышен лимит участников семейной группы» — для `UserRole.OWNER` при 4 участниках;
- * - Кнопки «✏️ Изменить лимит» и «✕ Исключить» — только для `UserRole.OWNER` (у всех участников кроме самого Владельца);
- * - Чужие лимиты и чужое потребление — скрыты для `UserRole.CLIENT` (рядовой участник видит только свои лимиты в режиме чтения);
- * - Пункт «Настройки группы» — только для `UserRole.OWNER`;
- * - Нижняя кнопка — «Расформировать группу» для `UserRole.OWNER` и «Покинуть группу» для `UserRole.CLIENT`.
- */
 @Composable
 fun FamilyGroupScreen(
+    modifier: Modifier = Modifier,
     userRole: UserRole = UserRole.OWNER,
     onRoleChange: (UserRole) -> Unit = {},
-    viewModel: FamilyGroupViewModel = remember { FamilyGroupViewModel(initialRole = userRole) },
-    onBackClick: () -> Unit = {}
+    onBackClick: () -> Unit = {},
+    viewModel: FamilyGroupViewModel = koinViewModel { parametersOf(userRole) }
 ) {
     LaunchedEffect(userRole) {
         viewModel.setRole(userRole)
     }
 
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     FamilyGroupScreenContent(
         state = uiState,
@@ -90,13 +81,11 @@ fun FamilyGroupScreen(
                 FamilyGroupUiEvent.OnBackClick -> onBackClick()
                 else -> viewModel.onEvent(event)
             }
-        }
+        },
+        modifier = modifier
     )
 }
 
-/**
- * Stateless-верстка экрана «Управление группой» с полным разделением прав Владелец / Участник.
- */
 @Composable
 fun FamilyGroupScreenContent(
     state: FamilyGroupUiState,
@@ -129,23 +118,21 @@ fun FamilyGroupScreenContent(
                     vertical = AppTheme.dimensions.screenPaddingVertical
                 )
         ) {
-            // 1. Плашка «Участники: 3 из 4»
             MembersCountStatusBanner(
                 label = state.membersCounterLabel,
                 value = state.membersCounterValue
             )
 
-            // 2. Кнопка «+ Добавить участника» (ТОЛЬКО для Владельца при < 4 участниках)
             if (state.canShowAddMemberControls) {
                 Spacer(modifier = Modifier.height(AppTheme.dimensions.cardSpacing))
                 TMobilePrimaryButton(
                     text = state.addMemberButtonText,
+                    enabled = !state.isLoading,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = { onEvent(FamilyGroupUiEvent.OnAddMemberClick) }
                 )
             }
 
-            // 2b. Заглушка «Превышен лимит участников семейной группы» (для Владельца при 4 из 4)
             if (state.canShowMaxMembersStub) {
                 Spacer(modifier = Modifier.height(AppTheme.dimensions.cardSpacing))
                 Box(
@@ -167,7 +154,6 @@ fun FamilyGroupScreenContent(
 
             Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingExtraLarge))
 
-            // 3. Заголовок секции «СОСТАВ ГРУППЫ»
             Text(
                 text = state.sectionHeader.uppercase(),
                 style = AppTheme.typography.cardOverline,
@@ -176,7 +162,6 @@ fun FamilyGroupScreenContent(
 
             Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingMedium))
 
-            // 4. Список карточек участников с фильтрацией видимости по роли (state.userRole)
             state.members.forEachIndexed { index, member ->
                 FamilyMemberCard(
                     member = member,
@@ -189,7 +174,6 @@ fun FamilyGroupScreenContent(
                 }
             }
 
-            // 5. Пунктирный слот «+ Свободное место для участника» (ТОЛЬКО для Владельца при < 4 участниках)
             if (state.canShowAddMemberControls) {
                 Spacer(modifier = Modifier.height(AppTheme.dimensions.cardSpacing))
                 TMobileDashedEmptySlotCard(
@@ -201,7 +185,7 @@ fun FamilyGroupScreenContent(
             state.statusMessage?.let { message ->
                 Spacer(modifier = Modifier.height(AppTheme.dimensions.cardSpacing))
                 TMobileAlertBanner(
-                    title = "Действие выполнено",
+                    title = "Статус операции",
                     subtitle = message,
                     leadingEmoji = "ℹ️"
                 )
@@ -216,14 +200,12 @@ fun FamilyGroupScreenContent(
 
             Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingLarge))
 
-            // 6. Пункт «📋 История изменений» (для Владельца) / «📋 История моих лимитов» (для Участника)
             TMobileMenuRowCard(
                 title = state.historyRowTitle,
                 leadingEmoji = "📋",
                 onClick = { onEvent(FamilyGroupUiEvent.OnHistoryClick) }
             )
 
-            // 7. Пункт «Настройки группы» (ТОЛЬКО для Владельца — скрыт для Рядового участника)
             if (state.canShowGroupSettings) {
                 Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingSmall))
                 TMobileMenuRowCard(
@@ -235,7 +217,6 @@ fun FamilyGroupScreenContent(
 
             Spacer(modifier = Modifier.height(AppTheme.dimensions.cardSpacing))
 
-            // 8. Деструктивная кнопка: «Расформировать группу» (Владелец) / «Покинуть группу» (Участник)
             TMobileDangerButton(
                 text = state.bottomDangerButtonText,
                 onClick = { onEvent(FamilyGroupUiEvent.OnBottomDangerActionClick) }
@@ -282,16 +263,6 @@ private fun MembersCountStatusBanner(
     }
 }
 
-/**
- * Карточка участника семейной группы с учетом матрицы видимости:
- * - Если `viewerRole == UserRole.OWNER`:
- *   - Видит лимиты и потребление каждого участника;
- *   - Видит кнопки ✏️ (Изменить лимит) и ✕ (Исключить) у всех участников кроме самого Владельца (`!member.role.isOwner`).
- * - Если `viewerRole == UserRole.CLIENT`:
- *   - Кнопки ✏️ и ✕ полностью скрыты;
- *   - Лимит и потребление видны ТОЛЬКО у своей собственной карточки (`member.isCurrentUserForClientRole`) в режиме чтения,
- *     а у остальных участников отображаются только имя и роль («Лимит и статистика скрыты»).
- */
 @Composable
 private fun FamilyMemberCard(
     member: FamilyMemberUiModel,

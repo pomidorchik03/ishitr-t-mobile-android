@@ -1,6 +1,8 @@
 package com.example.ishitr_t_mobile_android.di
 
 import com.example.ishitr_t_mobile_android.data.repository.AuthRepository
+import com.example.ishitr_t_mobile_android.data.repository.GroupRepository
+import com.example.ishitr_t_mobile_android.data.repository.StatsRepository
 import com.example.ishitr_t_mobile_android.data.repository.TokenStorage
 import com.example.ishitr_t_mobile_android.ui.family.FamilyGroupViewModel
 import com.example.ishitr_t_mobile_android.ui.login.LoginViewModel
@@ -10,12 +12,13 @@ import com.example.ishitr_t_mobile_android.ui.theme.UserRole
 import com.example.ishitr_t_mobile_android.ui.verification.VerificationViewModel
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModel
-
 import org.koin.dsl.module
 
 val appModule = module {
     single { TokenStorage(androidContext()) }
     single { AuthRepository(authService = get(), tokenStorage = get()) }
+    single { GroupRepository(groupService = get()) }
+    single { StatsRepository(statsService = get()) }
 
     viewModel {
         AppStartupViewModel(
@@ -31,6 +34,16 @@ val appModule = module {
             authRepository = get()
         )
     }
-    viewModel { (role: UserRole) -> FamilyGroupViewModel(initialRole = role) }
-    viewModel { (role: UserRole) -> StatisticsViewModel(initialRole = role) }
+    viewModel { (role: UserRole) ->
+        FamilyGroupViewModel(
+            initialRole = role,
+            groupRepository = get<GroupRepository>()
+        )
+    }
+    viewModel { (role: UserRole) ->
+        StatisticsViewModel(
+            initialRole = role,
+            statsRepository = get<StatsRepository>()
+        )
+    }
 }

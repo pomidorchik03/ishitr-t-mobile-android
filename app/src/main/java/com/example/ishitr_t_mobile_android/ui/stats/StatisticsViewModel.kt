@@ -2,12 +2,16 @@ package com.example.ishitr_t_mobile_android.ui.stats
 
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.ishitr_t_mobile_android.data.network.NetworkResult
+import com.example.ishitr_t_mobile_android.data.repository.StatsRepository
 import com.example.ishitr_t_mobile_android.ui.main.MemberAvatarColor
 import com.example.ishitr_t_mobile_android.ui.theme.UserRole
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 enum class StatsMetricType(val label: String, val unitSuffix: String) {
     GIGABYTES(label = "ГБ", unitSuffix = "ГБ"),
@@ -60,6 +64,9 @@ data class StatisticsUiState(
     val selectedPeriod: StatsPeriod = StatsPeriod.MONTH,
     val selectedChartMode: StatsChartMode = StatsChartMode.DONUT,
     val recentDaysHeader: String = "ПОСЛЕДНИЕ ДНИ",
+    val remoteDataset: MetricStatsDataset? = null,
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null,
 
     val ownerGbDataset: MetricStatsDataset = MetricStatsDataset(
         shares = listOf(
@@ -252,7 +259,7 @@ data class StatisticsUiState(
         get() = if (userRole.isOwner) "История изменений" else "История моих лимитов"
 
     val currentDataset: MetricStatsDataset
-        get() = when {
+        get() = remoteDataset ?: when {
             userRole.isOwner && selectedMetric == StatsMetricType.GIGABYTES -> ownerGbDataset
             userRole.isOwner && selectedMetric == StatsMetricType.MINUTES -> ownerMinutesDataset
             !userRole.isOwner && selectedMetric == StatsMetricType.GIGABYTES -> clientGbDataset
@@ -272,40 +279,86 @@ sealed interface StatisticsUiEvent {
 }
 
 class StatisticsViewModel(
-    initialRole: UserRole = UserRole.OWNER
+    initialRole: UserRole = UserRole.OWNER,
+    private val statsRepository: StatsRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(StatisticsUiState(userRole = initialRole))
     val uiState: StateFlow<StatisticsUiState> = _uiState.asStateFlow()
 
+    init {
+        loadStats()
+    }
+
     fun setRole(role: UserRole) {
-        _uiState.update { it.copy(userRole = role) }
+        val roleChanged = _uiState.value.userRole != role
+        _uiState.update { it.copy(userRole = role, errorMessage = null) }
+        if (roleChanged) {
+            loadStats()
+        }
     }
 
     fun onEvent(event: StatisticsUiEvent) {
         when (event) {
             is StatisticsUiEvent.OnRoleChanged -> {
-                _uiState.update { it.copy(userRole = event.role) }
+                _uiState.update { it.copy(userRole = event.role, errorMessage = null) }
+                loadStats()
             }
-            StatisticsUiEvent.OnBackClick -> { }
+            StatisticsUiEvent.OnBackClick -> Unit
             StatisticsUiEvent.OnMonthFilterClick -> {
                 _uiState.update { current ->
                     val nextIndex = (current.availableMonths.indexOf(current.selectedMonth) + 1) %
                             current.availableMonths.size
-                    current.copy(selectedMonth = current.availableMonths[nextIndex])
+                    current.copy(selectedMonth = current.availableMonths[nextIndex], errorMessage = null)
                 }
+                loadStats()
             }
             is StatisticsUiEvent.OnMetricSelected -> {
-                _uiState.update { it.copy(selectedMetric = event.metric) }
+                _uiState.update { it.copy(selectedMetric = event.metric, errorMessage = null) }
+                loadStats()
             }
             is StatisticsUiEvent.OnPeriodSelected -> {
-                _uiState.update { it.copy(selectedPeriod = event.period) }
+                _uiState.update { it.copy(selectedPeriod = event.period, errorMessage = null) }
+                loadStats()
             }
             is StatisticsUiEvent.OnChartModeSelected -> {
                 _uiState.update { it.copy(selectedChartMode = event.mode) }
             }
-            StatisticsUiEvent.OnForecastClick -> { }
-            StatisticsUiEvent.OnHistoryClick -> { }
+            StatisticsUiEvent.OnForecastClick -> Unit
+            StatisticsUiEvent.OnHistoryClick -> Unit
+        }
+    }
+
+    fun loadStats() {
+        val current = _uiState.value
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            when (
+                val result = statsRepository.loadDataset(
+                    userRole = current.userRole,
+                    metric = current.selectedMetric,
+                    period = current.selectedPeriod,
+                    month = current.selectedMonth
+                )
+            ) {
+                is NetworkResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            remoteDataset = result.data,
+                            isLoading = false,
+                            errorMessage = null
+                        )
+                    }
+                }
+                is NetworkResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = result.error.userMessage
+                        )
+                    }
+                }
+            }
         }
     }
 }
