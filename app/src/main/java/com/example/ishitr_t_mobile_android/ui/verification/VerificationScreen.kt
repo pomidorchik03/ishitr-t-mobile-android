@@ -36,6 +36,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ishitr_t_mobile_android.data.model.UserSession
 import com.example.ishitr_t_mobile_android.ui.theme.AppTheme
 import com.example.ishitr_t_mobile_android.ui.theme.IshitrtmobileandroidTheme
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileBackTopBar
@@ -48,11 +49,15 @@ import org.koin.core.parameter.parametersOf
 @Composable
 fun VerificationScreen(
     phone: String,
+    sessionId: String,
+    cooldownSeconds: Int,
     onBackClick: () -> Unit,
-    onConfirmSuccess: () -> Unit,
+    onConfirmSuccess: (UserSession?) -> Unit,
     onChangePhoneClick: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: VerificationViewModel = koinViewModel { parametersOf(phone) }
+    viewModel: VerificationViewModel = koinViewModel {
+        parametersOf(phone, sessionId, cooldownSeconds)
+    }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -69,7 +74,8 @@ fun VerificationScreen(
                 VerificationUiEvent.OnConfirmClick -> {
                     viewModel.confirmAndSaveTokens(onSuccess = onConfirmSuccess)
                 }
-                is VerificationUiEvent.OnOtpCodeChanged -> {
+                is VerificationUiEvent.OnOtpCodeChanged,
+                VerificationUiEvent.OnResendCodeClick -> {
                     viewModel.onEvent(event)
                 }
             }
@@ -154,35 +160,48 @@ fun VerificationScreenContent(
             }
             Spacer(modifier = Modifier.height(24.dp))
 
-            Text(
-                text = buildAnnotatedString {
-                    withStyle(
-                        SpanStyle(
-                            color = AppTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.Normal
-                        )
-                    ) {
-                        append(uiState.resendPrefixText)
-                    }
-                    withStyle(
-                        SpanStyle(
-                            color = AppTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold
-                        )
-                    ) {
-                        append(uiState.resendTimerText)
-                    }
-                },
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center
-            )
+            if (uiState.canResend) {
+                Text(
+                    text = uiState.resendActionText,
+                    style = AppTheme.typography.authPhoneHighlight,
+                    color = AppTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .clip(AppTheme.shapes.pillShape)
+                        .clickable { onEvent(VerificationUiEvent.OnResendCodeClick) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+            } else {
+                Text(
+                    text = buildAnnotatedString {
+                        withStyle(
+                            SpanStyle(
+                                color = AppTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.Normal
+                            )
+                        ) {
+                            append(uiState.resendPrefixText)
+                        }
+                        withStyle(
+                            SpanStyle(
+                                color = AppTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        ) {
+                            append(uiState.resendTimerText)
+                        }
+                    },
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
 
             Spacer(modifier = Modifier.height(26.dp))
 
             TMobilePrimaryButton(
                 text = if (uiState.isLoading) "Проверка..." else uiState.confirmButtonText,
                 shape = AppTheme.shapes.actionButtonShape,
-                enabled = !uiState.isLoading,
+                enabled = uiState.isConfirmEnabled,
                 modifier = Modifier
                     .fillMaxWidth(0.92f)
                     .height(AppTheme.dimensions.authButtonHeight),

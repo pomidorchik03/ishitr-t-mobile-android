@@ -4,18 +4,30 @@ import android.net.Uri
 import com.example.ishitr_t_mobile_android.ui.stats.StatsMetricType
 
 private const val PHONE_ARG_KEY = "phone"
+private const val SESSION_ID_ARG_KEY = "sessionId"
+private const val COOLDOWN_ARG_KEY = "cooldown"
 
 sealed class AppRoute(val route: String) {
-    data object Verification : AppRoute("verification/{$PHONE_ARG_KEY}") {
-        const val ARG_PHONE = PHONE_ARG_KEY
-        fun createRoute(phone: String): String {
-            val encodedPhone = Uri.encode(phone)
-            return "verification/$encodedPhone"
-        }
+    data object Verification :
+        AppRoute("verification/{$PHONE_ARG_KEY}?$SESSION_ID_ARG_KEY={$SESSION_ID_ARG_KEY}&$COOLDOWN_ARG_KEY={$COOLDOWN_ARG_KEY}") {
 
+        const val ARG_PHONE = PHONE_ARG_KEY
+        const val ARG_SESSION_ID = SESSION_ID_ARG_KEY
+        const val ARG_COOLDOWN = COOLDOWN_ARG_KEY
+
+        fun createRoute(
+            phone: String,
+            sessionId: String,
+            cooldownSeconds: Int = 60
+        ): String {
+            val encodedPhone = Uri.encode(phone)
+            val encodedSession = Uri.encode(sessionId)
+            return "verification/$encodedPhone?$ARG_SESSION_ID=$encodedSession&$ARG_COOLDOWN=$cooldownSeconds"
+        }
     }
 
     data object Login : AppRoute("login")
+    data object Onboarding : AppRoute("onboarding")
     data object Main : AppRoute("main")
     data object Family : AppRoute("family")
     data object Stats : AppRoute("stats?metric={metric}") {

@@ -8,20 +8,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-
 @RunWith(AndroidJUnit4::class)
 class AppRouteTest {
 
     @Test
     fun verificationRoute_templateContainsPhoneArgument() {
-        assertEquals("verification/{phone}", AppRoute.Verification.route)
+        assertEquals(
+            "verification/{phone}?sessionId={sessionId}&cooldown={cooldown}",
+            AppRoute.Verification.route
+        )
         assertEquals("phone", AppRoute.Verification.ARG_PHONE)
+        assertEquals("sessionId", AppRoute.Verification.ARG_SESSION_ID)
+        assertEquals("cooldown", AppRoute.Verification.ARG_COOLDOWN)
     }
 
     @Test
     fun formattedPhone_isEncodedIntoSingleRouteSegment() {
-        val route = AppRoute.Verification.createRoute(FORMATTED_PHONE)
-        val argumentSegment = route.removePrefix("verification/")
+        val route = AppRoute.Verification.createRoute(
+            phone = FORMATTED_PHONE,
+            sessionId = "test-session",
+            cooldownSeconds = 60
+        )
+        val argumentSegment = route
+            .removePrefix("verification/")
+            .substringBefore("?")
 
         assertTrue(route.startsWith("verification/"))
         assertFalse(argumentSegment.contains(' '))
@@ -31,13 +41,25 @@ class AppRouteTest {
 
     @Test
     fun emptyPhone_producesRouteWithoutArgumentSegment() {
-        assertEquals("verification/", AppRoute.Verification.createRoute(""))
+        assertEquals(
+            "verification/?sessionId=test-session&cooldown=60",
+            AppRoute.Verification.createRoute(
+                phone = "",
+                sessionId = "test-session",
+                cooldownSeconds = 60
+            )
+        )
     }
 
     @Test
     fun topLevelRoutes_areUnique() {
-        val routes = listOf(AppRoute.Login, AppRoute.Main, AppRoute.Family, AppRoute.Stats)
-            .map { it.route }
+        val routes = listOf(
+            AppRoute.Login,
+            AppRoute.Onboarding,
+            AppRoute.Main,
+            AppRoute.Family,
+            AppRoute.Stats
+        ).map { it.route }
 
         assertEquals(routes.size, routes.toSet().size)
     }

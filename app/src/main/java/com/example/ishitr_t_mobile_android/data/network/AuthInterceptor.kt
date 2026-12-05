@@ -6,8 +6,7 @@ import okhttp3.Interceptor
 import okhttp3.Response
 
 class AuthInterceptor(
-    private val tokenStorage: TokenStorage,
-    private val sessionEventBus: SessionEventBus
+    private val tokenStorage: TokenStorage
 ) : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {
@@ -24,14 +23,8 @@ class AuthInterceptor(
             }
         }
 
-        val response = chain.proceed(requestBuilder.build())
-
-        if (response.code == 401 && !isPublicEndpoint) {
-            runBlocking { tokenStorage.clearTokens() }
-            sessionEventBus.emitUnauthorized()
-        }
-
-        return response
+        // 401 здесь не обрабатывается: очистку токенов и ретрай делает TokenAuthenticator.
+        return chain.proceed(requestBuilder.build())
     }
 
     companion object {

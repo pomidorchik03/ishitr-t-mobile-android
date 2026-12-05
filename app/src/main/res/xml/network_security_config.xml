@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Cleartext (HTTP) разрешён только для стенда разработки: базовая политика остаётся HTTPS-only,
+    поэтому продакшн-HTTPS не ослабляется. При переносе стенда на другой IP/хост
+    добавьте его отдельным <domain> в domain-config ниже.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <!-- Эмулятор -> localhost хост-машины со стендом -->
+        <domain>10.0.2.2</domain>
+        <!-- Стенд, поднятый на самом устройстве -->
+        <domain>localhost</domain>
+        <domain>127.0.0.1</domain>
+    </domain-config>
+</network-security-config>

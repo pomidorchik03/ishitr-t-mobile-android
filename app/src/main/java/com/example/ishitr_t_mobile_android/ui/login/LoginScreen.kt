@@ -42,7 +42,7 @@ import org.koin.androidx.compose.koinViewModel
 fun LoginScreen(
     viewModel: LoginViewModel = koinViewModel(),
     onBackClick: () -> Unit = {},
-    onNavigateToVerification: (String) -> Unit = {}
+    onNavigateToVerification: (phone: String, sessionId: String, cooldownSeconds: Int) -> Unit = { _, _, _ -> }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -50,7 +50,11 @@ fun LoginScreen(
         viewModel.effects.collect { effect ->
             when (effect) {
                 is LoginUiEffect.NavigateToVerification -> {
-                    onNavigateToVerification(effect.phone)
+                    onNavigateToVerification(
+                        effect.phone,
+                        effect.sessionId,
+                        effect.cooldownSeconds
+                    )
                 }
             }
         }

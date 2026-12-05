@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
@@ -20,17 +21,14 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -40,6 +38,7 @@ import androidx.navigation.navArgument
 import com.example.ishitr_t_mobile_android.ui.family.FamilyGroupScreen
 import com.example.ishitr_t_mobile_android.ui.login.LoginScreen
 import com.example.ishitr_t_mobile_android.ui.main.MainScreen
+import com.example.ishitr_t_mobile_android.ui.onboarding.OnboardingScreen
 import com.example.ishitr_t_mobile_android.ui.stats.StatisticsScreen
 import com.example.ishitr_t_mobile_android.ui.stats.StatsMetricType
 import com.example.ishitr_t_mobile_android.ui.theme.AppTheme
@@ -51,15 +50,13 @@ import org.koin.androidx.compose.koinViewModel
 private const val TRANSITION_DURATION_MS = 300
 
 @Composable
-fun AppNavigation(
-    initialMockRole: UserRole = UserRole.OWNER
-) {
+fun AppNavigation() {
     val context = LocalContext.current
     val activity = context as? Activity
     val startupViewModel: AppStartupViewModel = koinViewModel()
-    val startupAuthState by startupViewModel.authState.collectAsState()
-
-    var currentRole by rememberSaveable { mutableStateOf(initialMockRole) }
+    val startupAuthState by startupViewModel.authState.collectAsStateWithLifecycle()
+    val userSession by startupViewModel.userSession.collectAsStateWithLifecycle()
+    val currentRole = userSession?.activeRole ?: UserRole.OWNER
 
     when (startupAuthState) {
         StartupAuthState.Loading -> {
@@ -67,13 +64,14 @@ fun AppNavigation(
         }
 
         StartupAuthState.Authorized,
+        StartupAuthState.NeedsOnboarding,
         StartupAuthState.Unauthorized -> {
             val navController = rememberNavController()
             val startDestination = remember {
-                if (startupAuthState == StartupAuthState.Authorized) {
-                    AppRoute.Main.route
-                } else {
-                    AppRoute.Login.route
+                when (startupAuthState) {
+                    StartupAuthState.Authorized -> AppRoute.Main.route
+                    StartupAuthState.NeedsOnboarding -> AppRoute.Onboarding.route
+                    else -> AppRoute.Login.route
                 }
             }
 
@@ -94,6 +92,7 @@ fun AppNavigation(
                     .fillMaxSize()
                     .background(AppTheme.colorScheme.background)
                     .safeDrawingPadding(),
+                containerColor = AppTheme.colorScheme.background,
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
             ) { innerPadding ->
                 NavHost(
@@ -101,8 +100,8 @@ fun AppNavigation(
                     startDestination = startDestination,
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(AppTheme.colorScheme.background)
-                        .safeDrawingPadding(),
+                        .padding(innerPadding)
+                        .background(AppTheme.colorScheme.background),
                     enterTransition = {
                         slideIntoContainer(
                             towards = AnimatedContentTransitionScope.SlideDirection.Start,
@@ -133,10 +132,12 @@ fun AppNavigation(
                             onBackClick = {
                                 activity?.finish()
                             },
-                            onNavigateToVerification = { phone ->
+                            onNavigateToVerification = { phone, sessionId, cooldownSeconds ->
                                 navController.navigateSingleTop(
                                     AppRoute.Verification.createRoute(
-                                        phone
+                                        phone = phone,
+                                        sessionId = sessionId,
+                                        cooldownSeconds = cooldownSeconds
                                     )
                                 )
                             }
@@ -149,6 +150,14 @@ fun AppNavigation(
                             navArgument(AppRoute.Verification.ARG_PHONE) {
                                 type = NavType.StringType
                                 defaultValue = ""
+                            },
+                            navArgument(AppRoute.Verification.ARG_SESSION_ID) {
+                                type = NavType.StringType
+                                defaultValue = ""
+                            },
+                            navArgument(AppRoute.Verification.ARG_COOLDOWN) {
+                                type = NavType.IntType
+                                defaultValue = 60
                             }
                         )
                     ) { backStackEntry ->
@@ -156,15 +165,30 @@ fun AppNavigation(
                             ?.getString(AppRoute.Verification.ARG_PHONE)
                             .orEmpty()
                         val phone = Uri.decode(encodedPhone)
+                        val sessionId = Uri.decode(
+                            backStackEntry.arguments
+                                ?.getString(AppRoute.Verification.ARG_SESSION_ID)
+                                .orEmpty()
+                        )
+                        val cooldownSeconds = backStackEntry.arguments
+                            ?.getInt(AppRoute.Verification.ARG_COOLDOWN)
+                            ?: 60
 
                         VerificationScreen(
                             phone = phone,
+                            sessionId = sessionId,
+                            cooldownSeconds = cooldownSeconds,
                             onBackClick = {
                                 navController.safePopBackStack()
                             },
-                            onConfirmSuccess = {
-                                startupViewModel.onAuthorized()
-                                navController.navigate(AppRoute.Main.route) {
+                            onConfirmSuccess = { session ->
+                                startupViewModel.onAuthorized(session)
+                                val targetRoute = if (session?.needsOnboarding == true) {
+                                    AppRoute.Onboarding.route
+                                } else {
+                                    AppRoute.Main.route
+                                }
+                                navController.navigate(targetRoute) {
                                     popUpTo(navController.graph.id) { inclusive = true }
                                     launchSingleTop = true
                                 }
@@ -175,10 +199,21 @@ fun AppNavigation(
                         )
                     }
 
+                    composable(AppRoute.Onboarding.route) {
+                        OnboardingScreen(
+                            onOnboardingSuccess = { session ->
+                                startupViewModel.onOnboardingCompleted(session)
+                                navController.navigate(AppRoute.Main.route) {
+                                    popUpTo(navController.graph.id) { inclusive = true }
+                                    launchSingleTop = true
+                                }
+                            }
+                        )
+                    }
+
                     composable(AppRoute.Main.route) {
                         MainScreen(
                             userRole = currentRole,
-                            onRoleChange = { newRole -> currentRole = newRole },
                             onNavigateToFamily = {
                                 navController.navigateSingleTop(AppRoute.Family.route)
                             },
@@ -199,7 +234,6 @@ fun AppNavigation(
                     composable(AppRoute.Family.route) {
                         FamilyGroupScreen(
                             userRole = currentRole,
-                            onRoleChange = { newRole -> currentRole = newRole },
                             onBackClick = {
                                 navController.safePopBackStack()
                             },
@@ -225,7 +259,6 @@ fun AppNavigation(
                         StatisticsScreen(
                             userRole = currentRole,
                             initialMetric = initialMetric,
-                            onRoleChange = { newRole -> currentRole = newRole },
                             onBackClick = {
                                 navController.safePopBackStack()
                             }

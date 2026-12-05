@@ -1,5 +1,6 @@
 package com.example.ishitr_t_mobile_android.ui.login
 
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -17,7 +18,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-
 @RunWith(AndroidJUnit4::class)
 class LoginScreenTest {
 
@@ -31,8 +31,9 @@ class LoginScreenTest {
         composeRule.setContent {
             IshitrtmobileandroidTheme(darkTheme = true, dynamicColor = false) {
                 LoginScreen(
+                    viewModel = remember { LoginViewModel(authRepository = null) },
                     onBackClick = { backClicks++ },
-                    onNavigateToVerification = { phone -> navigatedPhone = phone }
+                    onNavigateToVerification = { phone, _, _ -> navigatedPhone = phone }
                 )
             }
         }
@@ -133,13 +134,13 @@ class LoginScreenTest {
     }
 
     @Test
-    fun submitButton_withoutInput_passesEmptyPhone() {
+    fun submitButton_withoutInput_doesNotNavigate() {
         setLoginScreen()
 
         submitButton().performScrollTo().performClick()
         composeRule.waitForIdle()
 
-        assertEquals("", navigatedPhone)
+        assertNull(navigatedPhone)
     }
 
     @Test

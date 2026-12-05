@@ -2,103 +2,182 @@ package com.example.ishitr_t_mobile_android.data.repository
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.IOException
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
-import androidx.datastore.preferences.core.longPreferencesKey
-import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
+import androidx.datastore.core.Serializer
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import com.example.ishitr_t_mobile_android.data.model.AuthTokens
+import com.google.crypto.tink.Aead
+import com.google.crypto.tink.KeyTemplates
+import com.google.crypto.tink.aead.AeadConfig
+import com.google.crypto.tink.integration.android.AndroidKeysetManager
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 
-
-private val Context.authDataStore: DataStore<Preferences> by preferencesDataStore(
-    name = "t_mobile_auth_tokens"
-)
-
-class TokenStorage(
-    private val context: Context
-) {
-    private object PreferencesKeys {
-        val ACCESS_TOKEN = stringPreferencesKey("access_token")
-        val REFRESH_TOKEN = stringPreferencesKey("refresh_token")
-        val EXPIRES_AT_MILLIS = longPreferencesKey("expires_at_millis")
-    }
-
-    val tokensFlow: Flow<AuthTokens> = context.authDataStore.data
-        .catch { exception ->
-            if (exception is IOException) {
-                emit(emptyPreferences())
-            } else {
-                throw exception
-            }
-        }
-        .map { preferences ->
-            AuthTokens(
-                accessToken = preferences[PreferencesKeys.ACCESS_TOKEN],
-                refreshToken = preferences[PreferencesKeys.REFRESH_TOKEN],
-                expiresAtMillis = preferences[PreferencesKeys.EXPIRES_AT_MILLIS] ?: 0L
-            )
-        }
-
-    val accessTokenFlow: Flow<String?> = tokensFlow.map { it.accessToken }
-
-    val refreshTokenFlow: Flow<String?> = tokensFlow.map { it.refreshToken }
-
-    val isAuthorizedFlow: Flow<Boolean> = tokensFlow.map { it.isAuthorized }
+/**
+ * Хранилище сессионных токенов.
+ * Интерфейс вынесен, чтобы сетевой слой и тесты не зависели от Android Context/Tink.
+ */
+interface TokenStorage {
+    val tokensFlow: Flow<AuthTokens>
+    val accessTokenFlow: Flow<String?>
+    val refreshTokenFlow: Flow<String?>
+    val isAuthorizedFlow: Flow<Boolean>
 
     suspend fun saveTokens(
         accessToken: String,
         refreshToken: String,
-        expiresAtMillis: Long = System.currentTimeMillis() + DEFAULT_TOKEN_TTL_MILLIS
-    ) {
-        context.authDataStore.edit {preferences ->
-            preferences[PreferencesKeys.ACCESS_TOKEN] = accessToken
-            preferences[PreferencesKeys.REFRESH_TOKEN] = refreshToken
-            preferences[PreferencesKeys.EXPIRES_AT_MILLIS] = expiresAtMillis
-        }
-    }
+        expiresAtMillis: Long = System.currentTimeMillis() + DEFAULT_TOKEN_TTL_MILLIS,
+        refreshExpiresAtMillis: Long = System.currentTimeMillis() + DEFAULT_REFRESH_TOKEN_TTL_MILLIS
+    )
 
     suspend fun updateAccessToken(
         accessToken: String,
         expiresAtMillis: Long = System.currentTimeMillis() + DEFAULT_TOKEN_TTL_MILLIS
+    )
+
+    suspend fun hasValidSession(currentTimeMillis: Long = System.currentTimeMillis()): Boolean
+
+    suspend fun getAccessToken(): String?
+
+    suspend fun getRefreshToken(): String?
+
+    suspend fun clearTokens()
+
+    companion object {
+        const val DEFAULT_TOKEN_TTL_MILLIS: Long = 15L * 60L * 1000L
+        const val DEFAULT_REFRESH_TOKEN_TTL_MILLIS: Long = 30L * 24L * 60L * 60L * 1000L
+    }
+}
+
+/**
+ * Токены хранятся в typed DataStore, JSON-байты шифруются Tink Aead (AES256_GCM).
+ * Ключевая пара держится в Android Keystore: ключ шифрования ключсета (master key)
+ * не покидает устройство, сам ключсет лежит в SharedPreferences.
+ * minSdk = 26 совместим с tink-android.
+ */
+class TinkTokenStorage(
+    context: Context
+) : TokenStorage {
+
+    private val appContext = context.applicationContext
+
+    private val dataStore: DataStore<AuthTokens> = DataStoreFactory.create(
+        serializer = EncryptedAuthTokensSerializer { aead() },
+        corruptionHandler = ReplaceFileCorruptionHandler(produceNewData = { AuthTokens() }),
+        produceFile = { File(appContext.filesDir, TOKENS_FILE_NAME) }
+    )
+
+    override val tokensFlow: Flow<AuthTokens> = dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(AuthTokens())
+            } else {
+                throw exception
+            }
+        }
+
+    override val accessTokenFlow: Flow<String?> = tokensFlow.map { it.accessToken }
+
+    override val refreshTokenFlow: Flow<String?> = tokensFlow.map { it.refreshToken }
+
+    override val isAuthorizedFlow: Flow<Boolean> = tokensFlow.map { it.isAuthorized }
+
+    override suspend fun saveTokens(
+        accessToken: String,
+        refreshToken: String,
+        expiresAtMillis: Long,
+        refreshExpiresAtMillis: Long
     ) {
-        context.authDataStore.edit { preferences ->
-            preferences[PreferencesKeys.ACCESS_TOKEN] = accessToken
-            preferences[PreferencesKeys.EXPIRES_AT_MILLIS] = expiresAtMillis
+        dataStore.updateData {
+            AuthTokens(
+                accessToken = accessToken,
+                refreshToken = refreshToken,
+                expiresAtMillis = expiresAtMillis,
+                refreshExpiresAtMillis = refreshExpiresAtMillis
+            )
         }
     }
 
-    suspend fun hasValidSession(currentTimeMillis: Long = System.currentTimeMillis())
-    : Boolean {
+    override suspend fun updateAccessToken(
+        accessToken: String,
+        expiresAtMillis: Long
+    ) {
+        dataStore.updateData { it.copy(accessToken = accessToken, expiresAtMillis = expiresAtMillis) }
+    }
+
+    override suspend fun hasValidSession(currentTimeMillis: Long): Boolean {
         val tokens = tokensFlow.first()
         if (!tokens.isAuthorized) {
             return false
         }
-        if (!tokens.isValid(currentTimeMillis)) {
+        if (!tokens.isRefreshValid(currentTimeMillis)) {
             clearTokens()
             return false
         }
         return true
     }
 
-    suspend fun getAccessToken(): String? = accessTokenFlow.first()
+    override suspend fun getAccessToken(): String? = accessTokenFlow.first()
 
-    suspend fun getRefreshToken(): String? = refreshTokenFlow.first()
+    override suspend fun getRefreshToken(): String? = refreshTokenFlow.first()
 
-    suspend fun clearTokens() {
-        context.authDataStore.edit { preferences ->
-            preferences.remove(PreferencesKeys.ACCESS_TOKEN)
-            preferences.remove(PreferencesKeys.REFRESH_TOKEN)
-            preferences.remove(PreferencesKeys.EXPIRES_AT_MILLIS)
+    override suspend fun clearTokens() {
+        dataStore.updateData { AuthTokens() }
+    }
+
+    @Volatile
+    private var cachedAead: Aead? = null
+
+    private fun aead(): Aead {
+        cachedAead?.let { return it }
+        synchronized(this) {
+            cachedAead?.let { return it }
+            AeadConfig.register()
+            val keysetHandle = AndroidKeysetManager.Builder()
+                .withSharedPref(appContext, TOKEN_KEYSET_NAME, TOKEN_KEYSET_PREF_FILE)
+                .withMasterKeyUri(MASTER_KEY_URI)
+                .withKeyTemplate(KeyTemplates.get(AES256_GCM_KEY_TEMPLATE))
+                .build()
+                .keysetHandle
+            return keysetHandle.getPrimitive(Aead::class.java).also { cachedAead = it }
         }
     }
 
-    companion object{
-        const val DEFAULT_TOKEN_TTL_MILLIS: Long = 24L * 60L * 60L * 1000L
+    private class EncryptedAuthTokensSerializer(
+        private val aeadProvider: () -> Aead
+    ) : Serializer<AuthTokens> {
+
+        override val defaultValue: AuthTokens = AuthTokens()
+
+        override suspend fun readFrom(input: InputStream): AuthTokens {
+            val encryptedBytes = input.readBytes()
+            if (encryptedBytes.isEmpty()) {
+                return defaultValue
+            }
+            val plaintext = aeadProvider().decrypt(encryptedBytes, null)
+            return json.decodeFromString(AuthTokens.serializer(), plaintext.decodeToString())
+        }
+
+        override suspend fun writeTo(t: AuthTokens, output: OutputStream) {
+            val plaintext = json.encodeToString(AuthTokens.serializer(), t).encodeToByteArray()
+            output.write(aeadProvider().encrypt(plaintext, null))
+        }
+    }
+
+    companion object {
+        private val json = Json { ignoreUnknownKeys = true }
+
+        private const val TOKENS_FILE_NAME = "t_mobile_auth_tokens.pb"
+        private const val TOKEN_KEYSET_NAME = "t_mobile_auth_token_keyset"
+        private const val TOKEN_KEYSET_PREF_FILE = "t_mobile_auth_token_keyset_prefs"
+        private const val MASTER_KEY_URI = "android-keystore://t_mobile_auth_token_master_key"
+        private const val AES256_GCM_KEY_TEMPLATE = "AES256_GCM"
     }
 }

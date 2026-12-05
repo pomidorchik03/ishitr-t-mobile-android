@@ -111,10 +111,6 @@ fun MainScreenContent(
                     onProfileClick = { onEvent(MainUiEvent.OnProfileClick) },
                     onNotificationsClick = { onEvent(MainUiEvent.OnNotificationsClick) }
                 )
-                TMobileRoleSwitcherBar(
-                    currentRole = state.userRole,
-                    onRoleSelected = { onEvent(MainUiEvent.OnRoleChanged(it)) }
-                )
             }
         }
     ) { innerPadding ->

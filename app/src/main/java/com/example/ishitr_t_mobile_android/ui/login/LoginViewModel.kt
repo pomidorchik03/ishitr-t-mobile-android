@@ -35,7 +35,11 @@ sealed interface LoginUiEvent {
 }
 
 sealed interface LoginUiEffect {
-    data class NavigateToVerification(val phone: String) : LoginUiEffect
+    data class NavigateToVerification(
+        val phone: String,
+        val sessionId: String,
+        val cooldownSeconds: Int
+    ) : LoginUiEffect
 }
 
 class LoginViewModel(
@@ -69,7 +73,13 @@ class LoginViewModel(
 
         val repo = authRepository
         if (repo == null) {
-            _effects.tryEmit(LoginUiEffect.NavigateToVerification(phone))
+            _effects.tryEmit(
+                LoginUiEffect.NavigateToVerification(
+                    phone = phone,
+                    sessionId = "",
+                    cooldownSeconds = 60
+                )
+            )
             return
         }
 
@@ -78,7 +88,13 @@ class LoginViewModel(
             when (val result = repo.requestCode(phone)) {
                 is NetworkResult.Success -> {
                     _uiState.update { it.copy(isLoading = false) }
-                    _effects.emit(LoginUiEffect.NavigateToVerification(phone))
+                    _effects.emit(
+                        LoginUiEffect.NavigateToVerification(
+                            phone = phone,
+                            sessionId = result.data.sessionId,
+                            cooldownSeconds = result.data.cooldownSeconds
+                        )
+                    )
                 }
                 is NetworkResult.Error -> {
                     _uiState.update {

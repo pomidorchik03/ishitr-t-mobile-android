@@ -1,6 +1,7 @@
 package com.example.ishitr_t_mobile_android.ui.navig
 
 import android.net.Uri
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -15,13 +16,14 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.ishitr_t_mobile_android.ui.login.LoginScreen
+import com.example.ishitr_t_mobile_android.ui.login.LoginViewModel
 import com.example.ishitr_t_mobile_android.ui.theme.IshitrtmobileandroidTheme
 import com.example.ishitr_t_mobile_android.ui.verification.VerificationScreen
+import com.example.ishitr_t_mobile_android.ui.verification.VerificationViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-
 
 @RunWith(AndroidJUnit4::class)
 class LoginToVerificationNavigationTest {
@@ -41,8 +43,15 @@ class LoginToVerificationNavigationTest {
                 ) {
                     composable(AppRoute.Login.route) {
                         LoginScreen(
-                            onNavigateToVerification = { phone ->
-                                navController.navigate(AppRoute.Verification.createRoute(phone))
+                            viewModel = remember { LoginViewModel(authRepository = null) },
+                            onNavigateToVerification = { phone, sessionId, cooldownSeconds ->
+                                navController.navigate(
+                                    AppRoute.Verification.createRoute(
+                                        phone = phone,
+                                        sessionId = sessionId,
+                                        cooldownSeconds = cooldownSeconds
+                                    )
+                                )
                             }
                         )
                     }
@@ -53,15 +62,48 @@ class LoginToVerificationNavigationTest {
                             navArgument(AppRoute.Verification.ARG_PHONE) {
                                 type = NavType.StringType
                                 defaultValue = ""
+                            },
+                            navArgument(AppRoute.Verification.ARG_SESSION_ID) {
+                                type = NavType.StringType
+                                defaultValue = ""
+                            },
+                            navArgument(AppRoute.Verification.ARG_COOLDOWN) {
+                                type = NavType.IntType
+                                defaultValue = 60
                             }
                         )
                     ) { backStackEntry ->
                         val encodedPhone = backStackEntry.arguments
                             ?.getString(AppRoute.Verification.ARG_PHONE)
                             .orEmpty()
-                        receivedPhone = Uri.decode(encodedPhone)
+                        val phone = Uri.decode(encodedPhone)
+                        val sessionId = Uri.decode(
+                            backStackEntry.arguments
+                                ?.getString(AppRoute.Verification.ARG_SESSION_ID)
+                                .orEmpty()
+                        )
+                        val cooldownSeconds = backStackEntry.arguments
+                            ?.getInt(AppRoute.Verification.ARG_COOLDOWN)
+                            ?: 60
 
-                        VerificationScreen(phone = receivedPhone.orEmpty())
+                        receivedPhone = phone
+
+                        VerificationScreen(
+                            phone = phone,
+                            sessionId = sessionId,
+                            cooldownSeconds = cooldownSeconds,
+                            onBackClick = {},
+                            onConfirmSuccess = {},
+                            onChangePhoneClick = {},
+                            viewModel = remember(phone, sessionId, cooldownSeconds) {
+                                VerificationViewModel(
+                                    initialPhone = phone,
+                                    initialSessionId = sessionId,
+                                    initialCooldownSeconds = cooldownSeconds,
+                                    authRepository = null
+                                )
+                            }
+                        )
                     }
                 }
             }

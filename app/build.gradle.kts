@@ -19,8 +19,12 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        buildConfigField("String", "API_BASE_URL", "\"https://api.t-mobile-family.example.com/\"")
-        buildConfigField("boolean", "USE_MOCK_API", "true")
+        // Стенд API по HTTP: эмулятор обращается к стенду на хост-машине через 10.0.2.2.
+        // Для реального устройства замените 10.0.2.2 на LAN IP компьютера со стендом (одна Wi-Fi сеть).
+        // Требование Retrofit: абсолютный URL со схемой http/https и завершающим "/".
+        buildConfigField("String", "API_BASE_URL", "\"http://127.0.0.1:8080/\"")
+        // false — запросы уходят на реальный стенд; true — все запросы перехватывает MockApiInterceptor.
+        buildConfigField("boolean", "USE_MOCK_API", "false")
     }
 
     buildTypes {
@@ -56,6 +60,9 @@ dependencies {
     implementation(libs.navigation.compose)
     implementation(libs.androidx.datastore.core)
     implementation(libs.androidx.datastore.preferences)
+    // Typed DataStore (DataStoreFactory.create + Serializer<AuthTokens>) и шифрование токенов.
+    implementation(libs.androidx.datastore.typed)
+    implementation(libs.tink.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.retrofit.core)
     implementation(libs.retrofit.kotlinx.serialization)
