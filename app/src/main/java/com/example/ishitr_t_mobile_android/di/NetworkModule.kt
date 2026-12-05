@@ -3,6 +3,7 @@ package com.example.ishitr_t_mobile_android.di
 import com.example.ishitr_t_mobile_android.BuildConfig
 import com.example.ishitr_t_mobile_android.data.network.AuthInterceptor
 import com.example.ishitr_t_mobile_android.data.network.MockApiInterceptor
+import com.example.ishitr_t_mobile_android.data.network.SafeHttpLogger
 import com.example.ishitr_t_mobile_android.data.network.SessionEventBus
 import com.example.ishitr_t_mobile_android.data.network.TokenAuthenticator
 import com.example.ishitr_t_mobile_android.data.network.api.AuthService
@@ -13,7 +14,6 @@ import com.example.ishitr_t_mobile_android.data.network.api.UserService
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.logging.HttpLoggingInterceptor
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
 import retrofit2.Retrofit
@@ -42,11 +42,7 @@ val networkModule = module {
             .writeTimeout(15, TimeUnit.SECONDS)
             .apply {
                 if (BuildConfig.DEBUG) {
-                    addInterceptor(
-                        HttpLoggingInterceptor().apply {
-                            level = HttpLoggingInterceptor.Level.BODY
-                        }
-                    )
+                    addInterceptor(SafeHttpLogger())
                 }
             }
             .build()
@@ -82,11 +78,7 @@ val networkModule = module {
             .authenticator(get<TokenAuthenticator>())
             .apply {
                 if (BuildConfig.DEBUG) {
-                    addInterceptor(
-                        HttpLoggingInterceptor().apply {
-                            level = HttpLoggingInterceptor.Level.BODY
-                        }
-                    )
+                    addInterceptor(SafeHttpLogger())
                 }
                 if (BuildConfig.USE_MOCK_API) {
                     addInterceptor(MockApiInterceptor())
