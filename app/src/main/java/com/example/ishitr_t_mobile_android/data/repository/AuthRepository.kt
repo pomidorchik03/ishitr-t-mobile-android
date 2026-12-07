@@ -2,6 +2,7 @@ package com.example.ishitr_t_mobile_android.data.repository
 
 import com.example.ishitr_t_mobile_android.data.model.RequestCodeResult
 import com.example.ishitr_t_mobile_android.data.model.UserSession
+import com.example.ishitr_t_mobile_android.data.network.NetworkError
 import com.example.ishitr_t_mobile_android.data.network.NetworkResult
 import com.example.ishitr_t_mobile_android.data.network.api.AuthService
 import com.example.ishitr_t_mobile_android.data.network.dto.LogoutRequest
@@ -9,6 +10,7 @@ import com.example.ishitr_t_mobile_android.data.network.dto.RequestCodeRequest
 import com.example.ishitr_t_mobile_android.data.network.dto.VerifyCodeRequest
 import com.example.ishitr_t_mobile_android.data.network.safeApiCall
 import com.example.ishitr_t_mobile_android.data.network.safeApiCallNoContent
+import kotlinx.coroutines.flow.first
 
 class AuthRepository(
     private val authService: AuthService,
@@ -62,12 +64,18 @@ class AuthRepository(
 
     suspend fun logout(): NetworkResult<Unit> {
         return try {
-            val refreshToken = tokenStorage.getRefreshToken()
-            if (refreshToken.isNullOrBlank()) {
-                NetworkResult.Success(Unit)
+            val tokens = tokenStorage.tokensFlow.first()
+            val accessToken = tokens.accessToken
+            val refreshToken = tokens.refreshToken
+            if (accessToken.isNullOrBlank() || refreshToken.isNullOrBlank()) {
+                // Без пары возможен только локальный выход, не серверный отзыв.
+                NetworkResult.Error(NetworkError.Unauthorized())
             } else {
                 safeApiCallNoContent {
-                    authService.logout(LogoutRequest(refreshToken = refreshToken))
+                    authService.logout(
+                        authorization = "Bearer $accessToken",
+                        request = LogoutRequest(refreshToken = refreshToken)
+                    )
                 }
             }
         } finally {

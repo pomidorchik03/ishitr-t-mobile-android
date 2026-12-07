@@ -30,6 +30,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import retrofit2.HttpException
+import java.io.IOException
 
 class TokenAuthenticatorTest {
 
@@ -135,6 +136,62 @@ class TokenAuthenticatorTest {
             collector.event.await()
         )
         collector.cancel()
+    }
+
+    @Test
+    fun authenticate_refreshIOException_keepsSession() =
+        assertRefreshFailureKeepsSession(IOException("offline"))
+
+    @Test
+    fun authenticate_refresh500_keepsSession() =
+        assertRefreshFailureKeepsSession(httpException(500))
+
+    private fun assertRefreshFailureKeepsSession(failure: Exception) = runBlocking {
+        val bus = SessionEventBus()
+        val storage = FakeTokenStorage(accessToken = "stale_access", refreshToken = "stale_refresh")
+        val refreshService = FakeTokenRefreshService { throw failure }
+        val authenticator = TokenAuthenticator(storage, refreshService, bus)
+        val collector = UnauthorizedCollector(bus)
+        try {
+            assertTrue(collector.awaitSubscription())
+
+            val retryRequest = authenticator.authenticate(null, unauthorizedResponse())
+
+            assertNull(retryRequest)
+            assertEquals(1, refreshService.callCount)
+            assertEquals(0, storage.clearCount)
+            assertEquals("stale_access", storage.accessToken)
+            assertEquals("stale_refresh", storage.refreshToken)
+            assertNull(withTimeoutOrNull(300) { collector.event.await() })
+        } finally {
+            collector.cancel()
+        }
+    }
+
+    @Test
+    fun authenticate_refresh400_clearsTokensAndEmitsUnauthorized() = runBlocking {
+        val bus = SessionEventBus()
+        val storage = FakeTokenStorage(accessToken = "stale_access", refreshToken = "stale_refresh")
+        val refreshService = FakeTokenRefreshService { throw httpException(400) }
+        val authenticator = TokenAuthenticator(storage, refreshService, bus)
+        val collector = UnauthorizedCollector(bus)
+        try {
+            assertTrue(collector.awaitSubscription())
+
+            val retryRequest = authenticator.authenticate(null, unauthorizedResponse())
+
+            assertNull(retryRequest)
+            assertEquals(1, refreshService.callCount)
+            assertEquals(1, storage.clearCount)
+            assertNull(storage.accessToken)
+            assertNull(storage.refreshToken)
+            assertEquals(
+                SessionEvent.Unauthorized(NetworkError.Unauthorized().userMessage),
+                withTimeoutOrNull(2_000) { collector.event.await() }
+            )
+        } finally {
+            collector.cancel()
+        }
     }
 
     @Test
