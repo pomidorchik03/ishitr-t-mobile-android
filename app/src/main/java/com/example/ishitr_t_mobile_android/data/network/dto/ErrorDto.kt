@@ -10,14 +10,27 @@ import kotlinx.serialization.json.JsonObject
  * а не-JSON тело в принципе не распарсится (см. parseErrorResponse).
  */
 @Serializable
+data class NestedErrorBody(
+    val code: String? = null,
+    val message: String? = null,
+    val details: JsonObject? = null
+)
+
+@Serializable
 data class ErrorResponse(
     @SerialName("error_code") val errorCode: String? = null,
     val message: String? = null,
     val timestamp: String? = null,
     @SerialName("trace_id") val traceId: String? = null,
-    val details: JsonObject? = null
-)
+    val details: JsonObject? = null,
+    val error: NestedErrorBody? = null
+) {
+    val resolvedErrorCode: String?
+        get() = errorCode ?: error?.code
 
+    val resolvedMessage: String?
+        get() = message ?: error?.message
+}
 object ErrorCodes {
     // Авторизация
     const val INVALID_CODE = "INVALID_CODE"

@@ -4,6 +4,8 @@ import com.example.ishitr_t_mobile_android.data.network.dto.ErrorResponse
 import com.example.ishitr_t_mobile_android.data.network.dto.errorMessageFor
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import retrofit2.HttpException
 import retrofit2.Response
 import java.io.IOException
@@ -13,6 +15,7 @@ import java.net.UnknownHostException
 
 sealed interface NetworkError {
     val userMessage: String
+    val traceId: String? get() = null
 
     data object Timeout : NetworkError {
         override val userMessage: String =
@@ -24,39 +27,45 @@ sealed interface NetworkError {
             "Нет подключения к интернету. Проверьте сеть."
     }
 
-    data object Unauthorized : NetworkError {
+    data class Unauthorized(
+        override val traceId: String? = null,
+        val errorCode: String? = null
+    ) : NetworkError {
         override val userMessage: String =
-            "Сессия истекла. Пожалуйста, войдите снова."
+            errorMessageFor(errorCode) ?: "Сессия истекла. Пожалуйста, войдите снова."
     }
 
-    data class ServerError(val code: Int) : NetworkError {
+    data class ServerError(
+        val code: Int,
+        override val traceId: String? = null,
+        val errorCode: String? = null
+    ) : NetworkError {
         override val userMessage: String =
-            "Ошибка на сервере ($code). Попробуйте повторить позже."
+            errorMessageFor(errorCode) ?: "Ошибка на сервере ($code). Попробуйте повторить позже."
     }
 
     data class ClientError(
         val code: Int,
-        val serverMessage: String?,
         val errorCode: String? = null,
-        val traceId: String? = null
+        override val traceId: String? = null
     ) : NetworkError {
-        // Приоритет: известный error_code -> message сервера -> общий текст.
         override val userMessage: String =
-            errorMessageFor(errorCode)
-                ?: serverMessage?.takeIf { it.isNotBlank() }
-                ?: "Ошибка запроса ($code)."
+            errorMessageFor(errorCode) ?: "Не удалось выполнить запрос ($code). Попробуйте снова."
     }
 
     data class RateLimited(
         val retryAfterSeconds: Int?,
-        val errorCode: String? = null
+        val errorCode: String? = null,
+        override val traceId: String? = null
     ) : NetworkError {
-        override val userMessage: String =
+        override val userMessage: String = run {
+            val localized = errorMessageFor(errorCode)
             if (retryAfterSeconds != null && retryAfterSeconds > 0) {
-                "Слишком много попыток. Повторите через $retryAfterSeconds сек."
+                "${localized ?: "Слишком много попыток."} Повторите через $retryAfterSeconds сек."
             } else {
-                "Слишком много попыток. Попробуйте позже."
+                localized ?: "Слишком много попыток. Попробуйте позже."
             }
+        }
     }
 
     data class Unknown(val causeMessage: String?) : NetworkError {
@@ -90,26 +99,32 @@ internal fun parseRetryAfterSeconds(headerValue: String?): Int? =
 /** Единый маппинг HttpException в NetworkError с разбором тела ошибки и Retry-After. */
 @PublishedApi
 internal fun mapHttpException(e: HttpException): NetworkError {
-    val parsed = parseErrorResponse(
-        runCatching { e.response()?.errorBody()?.string() }.getOrNull()
-    )
+    val rawBody = runCatching { e.response()?.errorBody()?.string() }.getOrNull()
+    val parsed = parseErrorResponse(rawBody)
+    val errorCode = parsed?.resolvedErrorCode
+    // Даже если другие поля не соответствуют схеме, сохраняем строковый trace_id.
+    val traceId = if (parsed != null) parsed.traceId else readTraceId(rawBody)
 
     return when (val code = e.code()) {
         429 -> NetworkError.RateLimited(
             retryAfterSeconds = parseRetryAfterSeconds(
                 e.response()?.headers()?.get(RETRY_AFTER_HEADER)
             ),
-            errorCode = parsed?.errorCode
+            errorCode = errorCode,
+            traceId = traceId
         )
-        401 -> NetworkError.Unauthorized
-        in 500..599 -> NetworkError.ServerError(code)
-        else -> NetworkError.ClientError(
-            code = code,
-            serverMessage = parsed?.message,
-            errorCode = parsed?.errorCode,
-            traceId = parsed?.traceId
-        )
+        401 -> NetworkError.Unauthorized(traceId = traceId, errorCode = errorCode)
+        in 500..599 -> NetworkError.ServerError(code = code, traceId = traceId, errorCode = errorCode)
+        else -> NetworkError.ClientError(code = code, errorCode = errorCode, traceId = traceId)
     }
+}
+
+private fun readTraceId(rawBody: String?): String? {
+    if (rawBody.isNullOrBlank()) return null
+    return runCatching {
+        val body = errorBodyJson.parseToJsonElement(rawBody) as? JsonObject
+        (body?.get("trace_id") as? JsonPrimitive)?.takeIf { it.isString }?.content
+    }.getOrNull()
 }
 
 suspend inline fun <T> safeApiCall(

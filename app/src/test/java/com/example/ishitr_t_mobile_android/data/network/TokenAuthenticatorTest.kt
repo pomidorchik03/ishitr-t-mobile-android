@@ -131,7 +131,7 @@ class TokenAuthenticatorTest {
         assertNull(storage.accessToken)
         assertNull(storage.refreshToken)
         assertEquals(
-            SessionEvent.Unauthorized(NetworkError.Unauthorized.userMessage),
+            SessionEvent.Unauthorized(NetworkError.Unauthorized().userMessage),
             collector.event.await()
         )
         collector.cancel()
@@ -155,7 +155,7 @@ class TokenAuthenticatorTest {
         assertEquals(0, refreshService.callCount)
         assertEquals(1, storage.clearCount)
         assertEquals(
-            SessionEvent.Unauthorized(NetworkError.Unauthorized.userMessage),
+            SessionEvent.Unauthorized(NetworkError.Unauthorized().userMessage),
             collector.event.await()
         )
         collector.cancel()

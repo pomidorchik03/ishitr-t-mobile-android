@@ -12,7 +12,7 @@ class SessionEventBus {
     private val _events = MutableSharedFlow<SessionEvent>(extraBufferCapacity = 1)
     val events: SharedFlow<SessionEvent> = _events.asSharedFlow()
 
-    fun emitUnauthorized(message: String = NetworkError.Unauthorized.userMessage) {
+    fun emitUnauthorized(message: String = NetworkError.Unauthorized().userMessage) {
         _events.tryEmit(SessionEvent.Unauthorized(message))
     }
 }

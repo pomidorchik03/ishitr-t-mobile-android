@@ -58,14 +58,13 @@ class NetworkResultTest {
         val clientError = error as NetworkError.ClientError
         assertEquals(400, clientError.code)
         assertEquals("INVALID_CODE", clientError.errorCode)
-        assertEquals("Неверный код", clientError.serverMessage)
         assertEquals("trace-1", clientError.traceId)
         assertEquals(errorMessageFor(ErrorCodes.INVALID_CODE), clientError.userMessage)
     }
 
     @Test
     fun safeApiCall_maps429ToRateLimitedWithRetryAfterHeader() = runBlocking {
-        val body = """{"error_code":"COOLDOWN_ACTIVE","message":"Слишком часто"}"""
+        val body = """{"error_code":"COOLDOWN_ACTIVE","message":"Слишком часто","trace_id":"trace-429"}"""
 
         val result = safeApiCall<Unit> {
             throw httpError(429, body, headers = mapOf("Retry-After" to "30"))
@@ -76,7 +75,11 @@ class NetworkResultTest {
         val rateLimited = error as NetworkError.RateLimited
         assertEquals(30, rateLimited.retryAfterSeconds)
         assertEquals("COOLDOWN_ACTIVE", rateLimited.errorCode)
-        assertEquals("Слишком много попыток. Повторите через 30 сек.", rateLimited.userMessage)
+        assertEquals("trace-429", rateLimited.traceId)
+        assertEquals(
+            "${errorMessageFor(ErrorCodes.COOLDOWN_ACTIVE)} Повторите через 30 сек.",
+            rateLimited.userMessage
+        )
     }
 
     @Test
@@ -86,13 +89,14 @@ class NetworkResultTest {
         }
         val without = (withoutHeader as NetworkResult.Error).error as NetworkError.RateLimited
         assertNull(without.retryAfterSeconds)
-        assertEquals("Слишком много попыток. Попробуйте позже.", without.userMessage)
+        assertEquals(errorMessageFor(ErrorCodes.RATE_LIMITED), without.userMessage)
 
         val httpDate = safeApiCall<Unit> {
             throw httpError(429, null, headers = mapOf("Retry-After" to "Wed, 21 Oct 2026 07:28:00 GMT"))
         }
         val dateBased = (httpDate as NetworkResult.Error).error as NetworkError.RateLimited
         assertNull(dateBased.retryAfterSeconds)
+        assertEquals("Слишком много попыток. Попробуйте позже.", dateBased.userMessage)
     }
 
     @Test
@@ -126,29 +130,89 @@ class NetworkResultTest {
     }
 
     @Test
-    fun safeApiCall_fallsBackWhenErrorBodyIsNotJson() = runBlocking {
-        val html = safeApiCall<Unit> { throw httpError(400, "<html>Bad Request</html>") }
-        val htmlError = (html as NetworkResult.Error).error as NetworkError.ClientError
-        assertNull(htmlError.errorCode)
-        assertNull(htmlError.serverMessage)
-        assertNull(htmlError.traceId)
-        assertEquals("Ошибка запроса (400).", htmlError.userMessage)
+    fun safeApiCall_fallsBackWhenErrorBodyIsEmptyOrMalformed() = runBlocking {
+        for (body in listOf(null, "", "<html>Bad Request</html>", "{\"error_code\":")) {
+            val result = safeApiCall<Unit> { throw httpError(400, body) }
 
-        val empty = safeApiCall<Unit> { throw httpError(422, null) }
-        val emptyError = (empty as NetworkResult.Error).error as NetworkError.ClientError
-        assertNull(emptyError.errorCode)
-        assertEquals("Ошибка запроса (422).", emptyError.userMessage)
+            val error = (result as NetworkResult.Error).error as NetworkError.ClientError
+            assertEquals(400, error.code)
+            assertNull(error.errorCode)
+            assertNull(error.traceId)
+            assertEquals("Не удалось выполнить запрос (400). Попробуйте снова.", error.userMessage)
+        }
     }
 
     @Test
-    fun safeApiCall_unknownErrorCodeFallsBackToServerMessage() = runBlocking {
+    fun safeApiCall_unknownErrorCodeUsesLocalFallback() = runBlocking {
         val body = """{"error_code":"SOMETHING_ELSE","message":"Особая ошибка сервера"}"""
 
         val result = safeApiCall<Unit> { throw httpError(409, body) }
 
         val error = (result as NetworkResult.Error).error as NetworkError.ClientError
         assertEquals("SOMETHING_ELSE", error.errorCode)
-        assertEquals("Особая ошибка сервера", error.userMessage)
+        assertEquals("Не удалось выполнить запрос (409). Попробуйте снова.", error.userMessage)
+    }
+
+    @Test
+    fun safeApiCall_missingErrorCodeUsesLocalFallbackAndKeepsTrace() = runBlocking {
+        val body = """{"message":"Server-only text","trace_id":"trace-422"}"""
+
+        val result = safeApiCall<Unit> { throw httpError(422, body) }
+
+        val error = (result as NetworkResult.Error).error as NetworkError.ClientError
+        assertNull(error.errorCode)
+        assertEquals("trace-422", error.traceId)
+        assertEquals("Не удалось выполнить запрос (422). Попробуйте снова.", error.userMessage)
+    }
+
+    @Test
+    fun safeApiCall_maps401ToUnauthorizedWithTraceAndErrorCode() = runBlocking {
+        val body = """{"error_code":"TOKEN_EXPIRED","message":"Server-only text","trace_id":"trace-401"}"""
+
+        val result = safeApiCall<Unit> { throw httpError(401, body) }
+
+        val error = (result as NetworkResult.Error).error as NetworkError.Unauthorized
+        assertEquals("TOKEN_EXPIRED", error.errorCode)
+        assertEquals("trace-401", error.traceId)
+        assertEquals("Сессия истекла. Пожалуйста, войдите снова.", error.userMessage)
+    }
+
+    @Test
+    fun safeApiCall_keeps401TraceWhenBodyDoesNotMatchSchema() = runBlocking {
+        val body = """{"trace_id":"trace-401","details":["invalid shape"]}"""
+
+        val result = safeApiCall<Unit> { throw httpError(401, body) }
+
+        val error = (result as NetworkResult.Error).error as NetworkError.Unauthorized
+        assertNull(error.errorCode)
+        assertEquals("trace-401", error.traceId)
+        assertEquals("Сессия истекла. Пожалуйста, войдите снова.", error.userMessage)
+    }
+
+    @Test
+    fun safeApiCall_maps5xxToServerErrorWithTraceAndKnownCode() = runBlocking {
+        val body = """{"error":{"code":"INTERNAL_ERROR","message":"Server-only text"},"trace_id":"trace-500"}"""
+
+        val result = safeApiCall<Unit> { throw httpError(500, body) }
+
+        val error = (result as NetworkResult.Error).error as NetworkError.ServerError
+        assertEquals(500, error.code)
+        assertEquals(ErrorCodes.INTERNAL_ERROR, error.errorCode)
+        assertEquals("trace-500", error.traceId)
+        assertEquals(errorMessageFor(ErrorCodes.INTERNAL_ERROR), error.userMessage)
+    }
+
+    @Test
+    fun safeApiCall_maps5xxWithUnknownCodeToLocalFallback() = runBlocking {
+        val body = """{"error_code":"UPSTREAM_FAILURE","message":"Server-only text","trace_id":"trace-503"}"""
+
+        val result = safeApiCall<Unit> { throw httpError(503, body) }
+
+        val error = (result as NetworkResult.Error).error as NetworkError.ServerError
+        assertEquals(503, error.code)
+        assertEquals("UPSTREAM_FAILURE", error.errorCode)
+        assertEquals("trace-503", error.traceId)
+        assertEquals("Ошибка на сервере (503). Попробуйте повторить позже.", error.userMessage)
     }
 
     @Test
