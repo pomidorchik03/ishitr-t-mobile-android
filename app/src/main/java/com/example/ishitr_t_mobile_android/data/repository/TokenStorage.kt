@@ -1,6 +1,7 @@
 package com.example.ishitr_t_mobile_android.data.repository
 
 import android.content.Context
+import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.IOException
@@ -15,10 +16,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.security.GeneralSecurityException
 
 /**
  * Хранилище сессионных токенов.
@@ -140,17 +143,35 @@ class TinkTokenStorage(
         synchronized(this) {
             cachedAead?.let { return it }
             AeadConfig.register()
-            val keysetHandle = AndroidKeysetManager.Builder()
+            val template = KeyTemplates.get(AES256_GCM_KEY_TEMPLATE)
+            fun buildManager() = AndroidKeysetManager.Builder()
                 .withSharedPref(appContext, TOKEN_KEYSET_NAME, TOKEN_KEYSET_PREF_FILE)
                 .withMasterKeyUri(MASTER_KEY_URI)
-                .withKeyTemplate(KeyTemplates.get(AES256_GCM_KEY_TEMPLATE))
+                .withKeyTemplate(template)
                 .build()
-                .keysetHandle
+
+            val hadKeyset = appContext.getSharedPreferences(TOKEN_KEYSET_PREF_FILE, Context.MODE_PRIVATE)
+                .contains(TOKEN_KEYSET_NAME)
+            val keysetHandle = try {
+                buildManager()
+            } catch (e: GeneralSecurityException) {
+                if (!hadKeyset) throw e
+                // После переноса prefs старый ключсет может быть недоступен на этом устройстве.
+                if (!appContext.deleteSharedPreferences(TOKEN_KEYSET_PREF_FILE)) {
+                    throw IOException("Не удалось удалить настройки ключсета токенов", e)
+                }
+                buildManager()
+            }.keysetHandle
             return keysetHandle.getPrimitive(Aead::class.java).also { cachedAead = it }
         }
     }
 
-    private class EncryptedAuthTokensSerializer(
+    /**
+     * Мастер-ключ Android Keystore привязан к устройству. После восстановления из старого
+     * бэкапа ключсет или токены могут оказаться нечитаемыми. [CorruptionException] передаёт
+     * ошибки расшифровки и разбора JSON в [ReplaceFileCorruptionHandler] для сброса сессии.
+     */
+    internal class EncryptedAuthTokensSerializer(
         private val aeadProvider: () -> Aead
     ) : Serializer<AuthTokens> {
 
@@ -161,8 +182,16 @@ class TinkTokenStorage(
             if (encryptedBytes.isEmpty()) {
                 return defaultValue
             }
-            val plaintext = aeadProvider().decrypt(encryptedBytes, null)
-            return json.decodeFromString(AuthTokens.serializer(), plaintext.decodeToString())
+            return try {
+                val plaintext = aeadProvider().decrypt(encryptedBytes, null)
+                json.decodeFromString(AuthTokens.serializer(), plaintext.decodeToString())
+            } catch (e: GeneralSecurityException) {
+                throw CorruptionException("Не удалось расшифровать токены", e)
+            } catch (e: SerializationException) {
+                throw CorruptionException("Некорректный JSON токенов", e)
+            } catch (e: IllegalArgumentException) {
+                throw CorruptionException("Некорректные данные токенов", e)
+            }
         }
 
         override suspend fun writeTo(t: AuthTokens, output: OutputStream) {
