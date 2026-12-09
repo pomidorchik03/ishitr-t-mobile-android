@@ -3,6 +3,7 @@ package com.example.ishitr_t_mobile_android.data.network.api
 import com.example.ishitr_t_mobile_android.data.network.dto.AddMemberRequest
 import com.example.ishitr_t_mobile_android.data.network.dto.BatchUpdateLimitsRequest
 import com.example.ishitr_t_mobile_android.data.network.dto.BatchUpdateLimitsResponse
+import com.example.ishitr_t_mobile_android.data.network.dto.ContactsResponse
 import com.example.ishitr_t_mobile_android.data.network.dto.CreateGroupRequest
 import com.example.ishitr_t_mobile_android.data.network.dto.GroupDetailResponse
 import com.example.ishitr_t_mobile_android.data.network.dto.GroupLimitsResponse
@@ -11,6 +12,7 @@ import com.example.ishitr_t_mobile_android.data.network.dto.PendingOwnershipTran
 import com.example.ishitr_t_mobile_android.data.network.dto.SetLimitRequest
 import com.example.ishitr_t_mobile_android.data.network.dto.TransferOwnershipRequest
 import com.example.ishitr_t_mobile_android.data.network.dto.UserLimitResponse
+import com.example.ishitr_t_mobile_android.data.network.dto.UserSearchResponse
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -18,6 +20,7 @@ import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
+import retrofit2.http.Query
 
 interface GroupService {
 
@@ -26,6 +29,12 @@ interface GroupService {
 
     @POST("api/v1/groups")
     suspend fun createGroup(@Body request: CreateGroupRequest): GroupDetailResponse
+
+    @GET("api/v1/contacts")
+    suspend fun getContacts(): ContactsResponse
+
+    @GET("api/v1/users/search")
+    suspend fun searchUsers(@Query("phone") phone: String): UserSearchResponse
 
     @POST("api/v1/groups/{group_id}/members")
     suspend fun addMember(

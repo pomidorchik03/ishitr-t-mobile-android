@@ -5,10 +5,13 @@ import com.example.ishitr_t_mobile_android.data.model.ResourceType
 import com.example.ishitr_t_mobile_android.data.network.NetworkError
 import com.example.ishitr_t_mobile_android.data.network.dto.BatchUpdateLimitsRequest
 import com.example.ishitr_t_mobile_android.data.network.dto.BatchUpdateLimitsResponse
+import com.example.ishitr_t_mobile_android.data.network.dto.ContactDto
+import com.example.ishitr_t_mobile_android.data.network.dto.ContactsResponse
 import com.example.ishitr_t_mobile_android.data.network.dto.GroupLimitsResponse
 import com.example.ishitr_t_mobile_android.data.network.dto.MemberLimitResultDto
 import com.example.ishitr_t_mobile_android.data.network.dto.MemberLimitsDto
 import com.example.ishitr_t_mobile_android.data.network.dto.UserLimitDetailDto
+import com.example.ishitr_t_mobile_android.data.network.dto.UserSearchResponse
 import com.example.ishitr_t_mobile_android.data.network.NetworkResult
 import com.example.ishitr_t_mobile_android.data.network.dto.GroupDetailResponse
 import com.example.ishitr_t_mobile_android.data.repository.GroupTestFixtures.FakeGroupService
@@ -104,6 +107,35 @@ class GroupRepositoryTest {
         assertEquals(5.5, member.trafficLimit?.limitValue)
         assertTrue(member.trafficLimit?.isBlocked == true)
         assertEquals(200.0, member.minutesLimit?.limitValue)
+        repo.clearSession()
+    }
+
+    @Test
+    fun contactsRequireLocalMatch_manualSearchUsesNationalDigitCount() = runTest {
+        var contactCalls = 0
+        var phones = emptySet<String>()
+        val queries = mutableListOf<String>()
+        val repo = GroupRepository(object : FakeGroupService(sampleGroupResponse()) {
+            override suspend fun getContacts(): ContactsResponse {
+                contactCalls++
+                return ContactsResponse(listOf(
+                    ContactDto(1, "+79991112233", null), ContactDto(3, "+79001112233", null),
+                    ContactDto(4, "+79001112234", null), ContactDto(3, "+79001112233", null)
+                ))
+            }
+            override suspend fun searchUsers(phone: String): UserSearchResponse {
+                queries += phone
+                return UserSearchResponse()
+            }
+        }, StandardTestDispatcher(testScheduler), readPhones = { phones })
+        repo.startSession(1)
+        runCurrent()
+        assertTrue((repo.getContacts() as NetworkResult.Success).data.isEmpty())
+        assertEquals(0, contactCalls)
+        phones = setOf("+79991112233", requireNotNull(invitationPhone("8 (900) 111-22-33")))
+        assertEquals(listOf(3), (repo.getContacts() as NetworkResult.Success).data.map { it.userId })
+        listOf("+7 900", "+7 900 1", "8 900", "9002").forEach { repo.searchUsersByPhone(it) }
+        assertEquals(listOf("+79001", "+79002"), queries)
         repo.clearSession()
     }
 }

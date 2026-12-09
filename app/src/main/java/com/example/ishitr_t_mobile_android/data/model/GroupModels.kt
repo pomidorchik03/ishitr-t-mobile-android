@@ -139,3 +139,10 @@ data class GroupDetail(
         const val MAX_GROUP_MEMBERS = 4
     }
 }
+
+@Immutable
+data class InvitableUser(
+    val userId: Int,
+    val phoneNumber: String,
+    val name: String
+)

@@ -10,6 +10,7 @@ import com.example.ishitr_t_mobile_android.data.network.api.StatsService
 import com.example.ishitr_t_mobile_android.data.network.dto.AddMemberRequest
 import com.example.ishitr_t_mobile_android.data.network.dto.BatchUpdateLimitsRequest
 import com.example.ishitr_t_mobile_android.data.network.dto.BatchUpdateLimitsResponse
+import com.example.ishitr_t_mobile_android.data.network.dto.ContactsResponse
 import com.example.ishitr_t_mobile_android.data.network.dto.CreateGroupRequest
 import com.example.ishitr_t_mobile_android.data.network.dto.ErrorCodes
 import com.example.ishitr_t_mobile_android.data.network.dto.ForecastResponse
@@ -26,6 +27,7 @@ import com.example.ishitr_t_mobile_android.data.network.dto.SetLimitRequest
 import com.example.ishitr_t_mobile_android.data.network.dto.TransferOwnershipRequest
 import com.example.ishitr_t_mobile_android.data.network.dto.UserLimitDetailDto
 import com.example.ishitr_t_mobile_android.data.network.dto.UserLimitResponse
+import com.example.ishitr_t_mobile_android.data.network.dto.UserSearchResponse
 import com.example.ishitr_t_mobile_android.data.network.safeApiCall
 import com.example.ishitr_t_mobile_android.data.repository.GroupTestFixtures.FakeGroupService
 import com.example.ishitr_t_mobile_android.data.repository.GroupTestFixtures.sampleGroupResponse
@@ -97,6 +99,8 @@ internal object GroupTestFixtures {
     ) : GroupService {
         override suspend fun getMyGroup(): GroupDetailResponse = groupResponse
         override suspend fun createGroup(request: CreateGroupRequest): GroupDetailResponse = groupResponse
+        override suspend fun getContacts(): ContactsResponse = ContactsResponse()
+        override suspend fun searchUsers(phone: String): UserSearchResponse = UserSearchResponse()
         override suspend fun addMember(groupId: Int, request: AddMemberRequest): GroupDetailResponse = groupResponse
         override suspend fun getGroupLimits(groupId: Int): GroupLimitsResponse = GroupLimitsResponse(groupId)
         override suspend fun setMemberLimit(groupId: Int, userId: Int, request: SetLimitRequest): UserLimitResponse =

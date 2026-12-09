@@ -6,6 +6,7 @@ import com.example.ishitr_t_mobile_android.data.repository.StatsRepository
 import com.example.ishitr_t_mobile_android.data.repository.TinkTokenStorage
 import com.example.ishitr_t_mobile_android.data.repository.TokenStorage
 import com.example.ishitr_t_mobile_android.data.repository.UserRepository
+import com.example.ishitr_t_mobile_android.data.repository.devicePhones
 import com.example.ishitr_t_mobile_android.ui.family.FamilyGroupViewModel
 import com.example.ishitr_t_mobile_android.ui.login.LoginViewModel
 import com.example.ishitr_t_mobile_android.ui.main.MainViewModel
@@ -21,7 +22,10 @@ import org.koin.dsl.module
 val appModule = module {
     single<TokenStorage> { TinkTokenStorage(androidContext()) }
     single { AuthRepository(authService = get(), tokenStorage = get()) }
-    single { GroupRepository(groupService = get()) }
+    single {
+        val context = androidContext()
+        GroupRepository(groupService = get(), readPhones = { devicePhones(context) })
+    }
     single { StatsRepository(statsService = get()) }
     single { UserRepository(userService = get()) }
 

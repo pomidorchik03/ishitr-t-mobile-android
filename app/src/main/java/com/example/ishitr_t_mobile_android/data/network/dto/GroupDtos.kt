@@ -144,3 +144,27 @@ data class GroupDetailResponse(
     val members: List<GroupMemberDetailDto> = emptyList(),
     @SerialName("package") val tariffPackage: PackageInfoDto
 )
+
+@Serializable
+data class ContactDto(
+    @SerialName("user_id") val userId: Int,
+    @SerialName("phone_number") val phoneNumber: String,
+    val name: String? = null
+)
+
+@Serializable
+data class ContactsResponse(
+    val contacts: List<ContactDto> = emptyList()
+)
+
+@Serializable
+data class UserSearchResultDto(
+    @SerialName("user_id") val userId: Int,
+    @SerialName("phone_number") val phoneNumber: String,
+    val name: String? = null
+)
+
+@Serializable
+data class UserSearchResponse(
+    val results: List<UserSearchResultDto> = emptyList()
+)

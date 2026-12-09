@@ -3,6 +3,7 @@ package com.example.ishitr_t_mobile_android.data.repository
 import com.example.ishitr_t_mobile_android.data.model.GroupDetail
 import com.example.ishitr_t_mobile_android.data.model.GroupUsage
 import com.example.ishitr_t_mobile_android.data.model.GroupMember
+import com.example.ishitr_t_mobile_android.data.model.InvitableUser
 import com.example.ishitr_t_mobile_android.data.model.LimitChange
 import com.example.ishitr_t_mobile_android.data.model.LimitStatus
 import com.example.ishitr_t_mobile_android.data.model.OwnershipTransfer
@@ -15,6 +16,7 @@ import com.example.ishitr_t_mobile_android.data.network.NetworkResult
 import com.example.ishitr_t_mobile_android.data.network.api.GroupService
 import com.example.ishitr_t_mobile_android.data.network.dto.AddMemberRequest
 import com.example.ishitr_t_mobile_android.data.network.dto.BatchUpdateLimitsRequest
+import com.example.ishitr_t_mobile_android.data.network.dto.ContactDto
 import com.example.ishitr_t_mobile_android.data.network.dto.CreateGroupRequest
 import com.example.ishitr_t_mobile_android.data.network.dto.ErrorCodes
 import com.example.ishitr_t_mobile_android.data.network.dto.GroupDetailResponse
@@ -25,6 +27,7 @@ import com.example.ishitr_t_mobile_android.data.network.dto.PackageInfoDto
 import com.example.ishitr_t_mobile_android.data.network.dto.SetLimitRequest
 import com.example.ishitr_t_mobile_android.data.network.dto.TransferOwnershipRequest
 import com.example.ishitr_t_mobile_android.data.network.dto.UserLimitDetailDto
+import com.example.ishitr_t_mobile_android.data.network.dto.UserSearchResultDto
 import com.example.ishitr_t_mobile_android.data.network.dto.errorMessageFor
 import com.example.ishitr_t_mobile_android.data.network.safeApiCall
 import com.example.ishitr_t_mobile_android.data.network.safeApiCallNoContent
@@ -57,6 +60,7 @@ data class CurrentGroupState(
 class GroupRepository(
     private val groupService: GroupService,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val readPhones: suspend () -> Set<String> = { emptySet() }
 ) {
     private val lock = Any()
     private var snapshotId = 0L
@@ -228,6 +232,19 @@ class GroupRepository(
         )
     }
 
+    suspend fun getContacts(): NetworkResult<List<InvitableUser>> {
+        val owner = requireSession()
+        val result = safeApiCall {
+            val phones = readPhones()
+            if (phones.isEmpty()) return@safeApiCall emptyList<InvitableUser>()
+            groupService.getContacts().contacts.asSequence()
+                .filter { it.userId != owner.userId && invitationPhone(it.phoneNumber) in phones }
+                .distinctBy { it.userId }
+                .map { it.toDomain() }.toList()
+        }
+        return result
+    }
+
     suspend fun addMemberByUserId(
         groupId: Int,
         userId: Int
@@ -376,6 +393,16 @@ class GroupRepository(
             else -> raw.trim()
         }
     }
+
+    suspend fun searchUsersByPhone(rawPhone: String): NetworkResult<List<InvitableUser>> {
+        val normalized = invitationPhone(rawPhone, partial = true) ?: return NetworkResult.Success(emptyList())
+        return when (val result = safeApiCall { groupService.searchUsers(normalized) }) {
+            is NetworkResult.Success -> NetworkResult.Success(
+                result.data.results.map { it.toDomain() }
+            )
+            is NetworkResult.Error -> result
+        }
+    }
 }
 
 private fun GroupDetailResponse.toDomain(): GroupDetail = GroupDetail(
@@ -425,4 +452,16 @@ private fun OwnershipTransferInfoDto.toDomain(): OwnershipTransfer = OwnershipTr
     createdAt = createdAt,
     expiresAt = expiresAt,
     respondedAt = respondedAt
+)
+
+private fun ContactDto.toDomain(): InvitableUser = InvitableUser(
+    userId = userId,
+    phoneNumber = phoneNumber,
+    name = name?.takeIf { it.isNotBlank() } ?: phoneNumber
+)
+
+private fun UserSearchResultDto.toDomain(): InvitableUser = InvitableUser(
+    userId = userId,
+    phoneNumber = phoneNumber,
+    name = name?.takeIf { it.isNotBlank() } ?: phoneNumber
 )
