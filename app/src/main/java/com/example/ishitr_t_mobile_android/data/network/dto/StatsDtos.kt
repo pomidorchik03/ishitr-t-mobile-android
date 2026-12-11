@@ -2,6 +2,7 @@ package com.example.ishitr_t_mobile_android.data.network.dto
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 @Serializable
 data class PeriodInfoDto(
@@ -72,13 +73,25 @@ data class ForecastResponse(
 )
 
 @Serializable
-data class HistoryItemDto(
-    val date: String,
-    val total: Double,
-    val breakdown: String
+data class AuditLogEntryDto(
+    val id: Int,
+    @SerialName("group_id") val groupId: Int,
+    @SerialName("actor_user_id") val actorUserId: Int,
+    @SerialName("action_type") val actionType: String,
+    @SerialName("target_user_id") val targetUserId: Int? = null,
+    val details: JsonObject? = null,
+    @SerialName("created_at") val createdAt: String
+)
+
+@Serializable
+data class PaginationInfoDto(
+    val total: Int = 0,
+    val limit: Int = 20,
+    val offset: Int = 0
 )
 
 @Serializable
 data class HistoryResponse(
-    val items: List<HistoryItemDto>
+    val items: List<AuditLogEntryDto> = emptyList(),
+    val pagination: PaginationInfoDto? = null
 )

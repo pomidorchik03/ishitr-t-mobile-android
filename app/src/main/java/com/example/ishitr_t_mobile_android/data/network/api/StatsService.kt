@@ -28,9 +28,10 @@ interface StatsService {
         @Query("resource_type") resourceType: String? = null
     ): ForecastResponse
 
-    @GET("api/v1/stats/history")
+    @GET("api/v1/groups/{group_id}/history")
     suspend fun getHistory(
-        @Query("metric") metric: String,
-        @Query("period") period: String
+        @Path("group_id") groupId: Int,
+        @Query("limit") limit: Int = 20,
+        @Query("offset") offset: Int = 0
     ): HistoryResponse
 }

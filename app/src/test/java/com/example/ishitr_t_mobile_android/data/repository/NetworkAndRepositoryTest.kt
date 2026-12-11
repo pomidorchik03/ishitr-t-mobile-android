@@ -1,5 +1,6 @@
 package com.example.ishitr_t_mobile_android.data.repository
 
+import com.example.ishitr_t_mobile_android.data.model.AuditActionType
 import com.example.ishitr_t_mobile_android.data.model.LimitStatus
 import com.example.ishitr_t_mobile_android.data.model.LimitChange
 import com.example.ishitr_t_mobile_android.data.model.ResourceType
@@ -8,6 +9,7 @@ import com.example.ishitr_t_mobile_android.data.network.NetworkResult
 import com.example.ishitr_t_mobile_android.data.network.api.GroupService
 import com.example.ishitr_t_mobile_android.data.network.api.StatsService
 import com.example.ishitr_t_mobile_android.data.network.dto.AddMemberRequest
+import com.example.ishitr_t_mobile_android.data.network.dto.AuditLogEntryDto
 import com.example.ishitr_t_mobile_android.data.network.dto.BatchUpdateLimitsRequest
 import com.example.ishitr_t_mobile_android.data.network.dto.BatchUpdateLimitsResponse
 import com.example.ishitr_t_mobile_android.data.network.dto.ContactsResponse
@@ -24,6 +26,7 @@ import com.example.ishitr_t_mobile_android.data.network.dto.MemberUsageStatDto
 import com.example.ishitr_t_mobile_android.data.network.dto.OwnershipTransferInfoDto
 import com.example.ishitr_t_mobile_android.data.network.dto.OwnershipTransferResponse
 import com.example.ishitr_t_mobile_android.data.network.dto.PackageInfoDto
+import com.example.ishitr_t_mobile_android.data.network.dto.PaginationInfoDto
 import com.example.ishitr_t_mobile_android.data.network.dto.PendingOwnershipTransfersResponse
 import com.example.ishitr_t_mobile_android.data.network.dto.PeriodInfoDto
 import com.example.ishitr_t_mobile_android.data.network.dto.PeriodListResponse
@@ -39,6 +42,8 @@ import com.example.ishitr_t_mobile_android.data.repository.GroupTestFixtures.sam
 import com.example.ishitr_t_mobile_android.ui.theme.UserRole
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
@@ -49,7 +54,6 @@ import org.junit.Test
 import retrofit2.HttpException
 import retrofit2.Response
 import java.net.SocketTimeoutException
-import com.example.ishitr_t_mobile_android.data.network.dto.HistoryItemDto
 
 internal object GroupTestFixtures {
     fun sampleGroupResponse(): GroupDetailResponse = GroupDetailResponse(
@@ -277,9 +281,8 @@ class NetworkAndRepositoriesTest {
                 members = emptyList()
             )
 
-            override suspend fun getHistory(metric: String, period: String) = HistoryResponse(
-                items = listOf(HistoryItemDto("5 октября", 3.9, "Мама 2.1 ГБ · Папа 1.8 ГБ"))
-            )
+            override suspend fun getHistory(groupId: Int, limit: Int, offset: Int) =
+                HistoryResponse()
         }
 
         val repo = StatsRepository(fakeStatsService)
@@ -314,9 +317,7 @@ class NetworkAndRepositoriesTest {
             override suspend fun getStatistics(groupId: Int, periodId: Int?, resourceType: String?) =
                 StatisticsResponse(groupId, periodId ?: 1, "2026-12-01", "2026-12-31")
             override suspend fun getForecast(groupId: Int, resourceType: String?) = response
-            override suspend fun getHistory(metric: String, period: String) = HistoryResponse(
-                items = listOf(HistoryItemDto("5 октября", 3.9, "Мама 2.1 ГБ · Папа 1.8 ГБ"))
-            )
+            override suspend fun getHistory(groupId: Int, limit: Int, offset: Int) = HistoryResponse()
         }).getForecast(7, ResourceType.TRAFFIC)
 
         assertTrue(result is NetworkResult.Success)
@@ -327,6 +328,73 @@ class NetworkAndRepositoriesTest {
         assertEquals("Иван", forecast.members.single().name)
         assertEquals(0.75, forecast.members.single().avgDailyConsumption, 0.0)
         assertEquals("2026-12-29", forecast.members.single().predictedExhaustionDate)
+    }
+
+    @Test
+    fun statsRepository_mapsHistoryEntriesAndPagination() = runBlocking {
+        val fakeStatsService = object : StatsService {
+            override suspend fun getPeriods(groupId: Int) = PeriodListResponse(groupId)
+
+            override suspend fun getStatistics(
+                groupId: Int,
+                periodId: Int?,
+                resourceType: String?
+            ) = StatisticsResponse(
+                groupId = groupId,
+                periodId = periodId ?: 1,
+                periodStart = "2026-12-01T00:00:00Z",
+                periodEnd = "2026-12-31T23:59:59Z"
+            )
+
+            override suspend fun getForecast(
+                groupId: Int,
+                resourceType: String?
+            ) = ForecastResponse(
+                groupId = groupId,
+                resourceType = resourceType ?: "TRAFFIC",
+                remaining = 10.0,
+                avgDailyConsumption = 0.0,
+                predictedExhaustionDate = "2026-12-25",
+                isReliable = false,
+                periodEnd = "2026-12-31T23:59:59Z",
+                members = emptyList()
+            )
+
+            override suspend fun getHistory(groupId: Int, limit: Int, offset: Int) = HistoryResponse(
+                items = listOf(
+                    AuditLogEntryDto(
+                        id = 1024,
+                        groupId = groupId,
+                        actorUserId = 1,
+                        actionType = "LIMIT_CHANGED",
+                        targetUserId = 2,
+                        details = buildJsonObject {
+                            put("resource_type", "TRAFFIC")
+                            put("old_limit", 5.0)
+                            put("new_limit", 10.0)
+                        },
+                        createdAt = "2026-11-17T14:22:00Z"
+                    )
+                ),
+                pagination = PaginationInfoDto(total = 47, limit = limit, offset = offset)
+            )
+        }
+
+        val result = StatsRepository(fakeStatsService)
+            .getHistory(groupId = 7, limit = 20, offset = 0)
+
+        assertTrue(result is NetworkResult.Success)
+        val page = (result as NetworkResult.Success).data
+        assertEquals(47, page.total)
+        assertEquals(20, page.limit)
+        assertTrue(page.hasMore)
+
+        val entry = page.items.single()
+        assertEquals(AuditActionType.LIMIT_CHANGED, entry.actionType)
+        assertEquals(ResourceType.TRAFFIC, entry.resourceType)
+        assertEquals(5.0, entry.oldLimit ?: 0.0, 0.001)
+        assertEquals(10.0, entry.newLimit ?: 0.0, 0.001)
+        assertEquals(2, entry.targetUserId)
     }
 
     @Test
