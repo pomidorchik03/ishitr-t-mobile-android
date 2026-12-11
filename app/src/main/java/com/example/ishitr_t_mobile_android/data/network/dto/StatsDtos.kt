@@ -4,26 +4,71 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class MemberShareDto(
-    @SerialName("member_id") val memberId: String,
-    val name: String,
-    val percentage: Int,
-    @SerialName("used_value") val usedValue: Double,
-    @SerialName("daily_average") val dailyAverage: Double
+data class PeriodInfoDto(
+    @SerialName("period_id") val periodId: Int,
+    @SerialName("period_start") val periodStart: String,
+    @SerialName("period_end") val periodEnd: String,
+    val status: String, // "ACTIVE" | "ARCHIVED"
+    @SerialName("is_current") val isCurrent: Boolean = false,
+    @SerialName("package_id") val packageId: Int,
+    @SerialName("package_name") val packageName: String,
+    @SerialName("total_traffic_gb") val totalTrafficGb: Double = 0.0,
+    @SerialName("total_minutes") val totalMinutes: Int = 0
 )
 
 @Serializable
-data class StatsResponse(
-    val metric: String, // "GB" | "MINUTES"
-    val period: String, // "WEEK" | "MONTH" | "YEAR"
-    val shares: List<MemberShareDto>
+data class PeriodListResponse(
+    @SerialName("group_id") val groupId: Int,
+    val periods: List<PeriodInfoDto> = emptyList()
+)
+
+@Serializable
+data class DailyUsageEntryDto(
+    val date: String, // "YYYY-MM-DD"
+    @SerialName("traffic_gb") val trafficGb: Double = 0.0,
+    val minutes: Int = 0
+)
+
+@Serializable
+data class MemberUsageStatDto(
+    @SerialName("user_id") val userId: Int,
+    @SerialName("phone_number") val phoneNumber: String,
+    val name: String? = null,
+    @SerialName("total_traffic_gb") val totalTrafficGb: Double = 0.0,
+    @SerialName("total_minutes") val totalMinutes: Int = 0,
+    val daily: List<DailyUsageEntryDto> = emptyList()
+)
+
+@Serializable
+data class StatisticsResponse(
+    @SerialName("group_id") val groupId: Int,
+    @SerialName("period_id") val periodId: Int,
+    @SerialName("period_start") val periodStart: String,
+    @SerialName("period_end") val periodEnd: String,
+    @SerialName("is_archived") val isArchived: Boolean = false,
+    val members: List<MemberUsageStatDto> = emptyList()
+)
+
+@Serializable
+data class MemberForecastDto(
+    @SerialName("user_id") val userId: Int,
+    @SerialName("phone_number") val phoneNumber: String,
+    val name: String?,
+    @SerialName("avg_daily_consumption") val avgDailyConsumption: Double,
+    @SerialName("predicted_exhaustion_date") val predictedExhaustionDate: String,
+    @SerialName("is_reliable") val isReliable: Boolean
 )
 
 @Serializable
 data class ForecastResponse(
-    val title: String,
-    val subtitle: String,
-    @SerialName("estimated_depletion_date") val estimatedDepletionDate: String? = null
+    @SerialName("group_id") val groupId: Int,
+    @SerialName("resource_type") val resourceType: String, // "TRAFFIC" | "MINUTES"
+    val remaining: Double,
+    @SerialName("avg_daily_consumption") val avgDailyConsumption: Double,
+    @SerialName("predicted_exhaustion_date") val predictedExhaustionDate: String,
+    @SerialName("is_reliable") val isReliable: Boolean,
+    @SerialName("period_end") val periodEnd: String,
+    val members: List<MemberForecastDto>
 )
 
 @Serializable

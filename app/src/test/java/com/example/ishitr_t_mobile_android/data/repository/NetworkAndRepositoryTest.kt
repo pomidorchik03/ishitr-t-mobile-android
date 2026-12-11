@@ -12,6 +12,7 @@ import com.example.ishitr_t_mobile_android.data.network.dto.BatchUpdateLimitsReq
 import com.example.ishitr_t_mobile_android.data.network.dto.BatchUpdateLimitsResponse
 import com.example.ishitr_t_mobile_android.data.network.dto.ContactsResponse
 import com.example.ishitr_t_mobile_android.data.network.dto.CreateGroupRequest
+import com.example.ishitr_t_mobile_android.data.network.dto.DailyUsageEntryDto
 import com.example.ishitr_t_mobile_android.data.network.dto.ErrorCodes
 import com.example.ishitr_t_mobile_android.data.network.dto.ForecastResponse
 import com.example.ishitr_t_mobile_android.data.network.dto.GroupDetailResponse
@@ -19,11 +20,15 @@ import com.example.ishitr_t_mobile_android.data.network.dto.GroupLimitsResponse
 import com.example.ishitr_t_mobile_android.data.network.dto.GroupMemberDetailDto
 import com.example.ishitr_t_mobile_android.data.network.dto.HistoryResponse
 import com.example.ishitr_t_mobile_android.data.network.dto.MemberLimitResultDto
+import com.example.ishitr_t_mobile_android.data.network.dto.MemberUsageStatDto
 import com.example.ishitr_t_mobile_android.data.network.dto.OwnershipTransferInfoDto
 import com.example.ishitr_t_mobile_android.data.network.dto.OwnershipTransferResponse
 import com.example.ishitr_t_mobile_android.data.network.dto.PackageInfoDto
 import com.example.ishitr_t_mobile_android.data.network.dto.PendingOwnershipTransfersResponse
+import com.example.ishitr_t_mobile_android.data.network.dto.PeriodInfoDto
+import com.example.ishitr_t_mobile_android.data.network.dto.PeriodListResponse
 import com.example.ishitr_t_mobile_android.data.network.dto.SetLimitRequest
+import com.example.ishitr_t_mobile_android.data.network.dto.StatisticsResponse
 import com.example.ishitr_t_mobile_android.data.network.dto.TransferOwnershipRequest
 import com.example.ishitr_t_mobile_android.data.network.dto.UserLimitDetailDto
 import com.example.ishitr_t_mobile_android.data.network.dto.UserLimitResponse
@@ -45,10 +50,6 @@ import retrofit2.HttpException
 import retrofit2.Response
 import java.net.SocketTimeoutException
 import com.example.ishitr_t_mobile_android.data.network.dto.HistoryItemDto
-import com.example.ishitr_t_mobile_android.data.network.dto.MemberShareDto
-import com.example.ishitr_t_mobile_android.data.network.dto.StatsResponse
-import com.example.ishitr_t_mobile_android.ui.stats.StatsMetricType
-import com.example.ishitr_t_mobile_android.ui.stats.StatsPeriod
 
 internal object GroupTestFixtures {
     fun sampleGroupResponse(): GroupDetailResponse = GroupDetailResponse(
@@ -221,37 +222,111 @@ class NetworkAndRepositoriesTest {
     }
 
     @Test
-    fun statsRepository_mapsSharesForecastAndHistory() = runBlocking {
+    fun statsRepository_loadsPeriodsAndBundle() = runBlocking {
         val fakeStatsService = object : StatsService {
-            override suspend fun getStats(metric: String, period: String, month: String?) = StatsResponse(
-                metric = metric,
-                period = period,
-                shares = listOf(
-                    MemberShareDto("mom", "Мама", 33, 9.9, 0.45)
+            override suspend fun getPeriods(groupId: Int) = PeriodListResponse(
+                groupId = groupId,
+                periods = listOf(
+                    PeriodInfoDto(
+                        periodId = 12,
+                        periodStart = "2026-12-01T00:00:00Z",
+                        periodEnd = "2026-12-31T23:59:59Z",
+                        status = "ACTIVE",
+                        isCurrent = true,
+                        packageId = 2,
+                        packageName = "Семейный",
+                        totalTrafficGb = 50.0,
+                        totalMinutes = 600
+                    )
                 )
             )
-            override suspend fun getForecast(metric: String) = ForecastResponse(
-                title = "Прогноз",
-                subtitle = "Хватит надолго"
+
+            override suspend fun getStatistics(
+                groupId: Int,
+                periodId: Int?,
+                resourceType: String?
+            ) = StatisticsResponse(
+                groupId = groupId,
+                periodId = periodId ?: 12,
+                periodStart = "2026-12-01T00:00:00Z",
+                periodEnd = "2026-12-31T23:59:59Z",
+                isArchived = false,
+                members = listOf(
+                    MemberUsageStatDto(
+                        userId = 1,
+                        phoneNumber = "+79991234567",
+                        name = "Анна Иванова",
+                        totalTrafficGb = 9.9,
+                        totalMinutes = 120,
+                        daily = listOf(DailyUsageEntryDto("2026-12-05", 2.1, 30))
+                    )
+                )
             )
+
+            override suspend fun getForecast(
+                groupId: Int,
+                resourceType: String?
+            ) = ForecastResponse(
+                groupId = groupId,
+                resourceType = resourceType ?: "TRAFFIC",
+                remaining = 40.1,
+                avgDailyConsumption = 2.0,
+                predictedExhaustionDate = "2026-12-25",
+                isReliable = true,
+                periodEnd = "2026-12-31T23:59:59Z",
+                members = emptyList()
+            )
+
             override suspend fun getHistory(metric: String, period: String) = HistoryResponse(
                 items = listOf(HistoryItemDto("5 октября", 3.9, "Мама 2.1 ГБ · Папа 1.8 ГБ"))
             )
         }
 
         val repo = StatsRepository(fakeStatsService)
-        val result = repo.loadDataset(
-            userRole = UserRole.OWNER,
-            metric = StatsMetricType.GIGABYTES,
-            period = StatsPeriod.MONTH,
-            month = "Сентябрь"
+        val periods = repo.getPeriods(groupId = 1)
+        assertTrue(periods is NetworkResult.Success)
+        assertEquals(12, (periods as NetworkResult.Success).data.first().periodId)
+
+        val bundleResult = repo.loadStatisticsBundle(
+            groupId = 1,
+            periodId = 12,
+            resourceType = com.example.ishitr_t_mobile_android.data.model.ResourceType.TRAFFIC
         )
+        assertTrue(bundleResult is NetworkResult.Success)
+        val bundle = (bundleResult as NetworkResult.Success).data
+        assertEquals(1, bundle.statistics.members.size)
+        assertEquals(9.9, bundle.statistics.members.first().totalTrafficGb, 0.01)
+        assertEquals("2026-12-25", bundle.forecast?.predictedExhaustionDate)
+    }
+
+    @Test
+    fun statsRepository_mapsContractForecastDateAndPersonalForecastFields() = runBlocking {
+        val json = Json { ignoreUnknownKeys = true }
+        val response = json.decodeFromString<ForecastResponse>("""
+            {"group_id":7,"resource_type":"TRAFFIC","remaining":20.0,
+             "avg_daily_consumption":2.5,"predicted_exhaustion_date":"2026-12-25",
+             "is_reliable":true,"period_end":"2026-12-31T23:59:59Z",
+             "members":[{"user_id":12,"phone_number":"+79001234567","name":"Иван",
+               "avg_daily_consumption":0.75,"predicted_exhaustion_date":"2026-12-29","is_reliable":true}]}
+        """.trimIndent())
+        val result = StatsRepository(object : StatsService {
+            override suspend fun getPeriods(groupId: Int) = PeriodListResponse(groupId)
+            override suspend fun getStatistics(groupId: Int, periodId: Int?, resourceType: String?) =
+                StatisticsResponse(groupId, periodId ?: 1, "2026-12-01", "2026-12-31")
+            override suspend fun getForecast(groupId: Int, resourceType: String?) = response
+            override suspend fun getHistory(metric: String, period: String) = HistoryResponse(
+                items = listOf(HistoryItemDto("5 октября", 3.9, "Мама 2.1 ГБ · Папа 1.8 ГБ"))
+            )
+        }).getForecast(7, ResourceType.TRAFFIC)
 
         assertTrue(result is NetworkResult.Success)
-        val dataset = (result as NetworkResult.Success).data
-        assertEquals(1, dataset.shares.size)
-        assertEquals("9.9 ГБ", dataset.shares.first().formattedValue)
-        assertEquals("Прогноз", dataset.forecastTitle)
+        val forecast = (result as NetworkResult.Success).data
+        assertEquals("2026-12-25", forecast.predictedExhaustionDate)
+        assertEquals(12, forecast.members.single().userId)
+        assertEquals("+79001234567", forecast.members.single().phoneNumber)
+        assertEquals("Иван", forecast.members.single().name)
+        assertEquals(0.75, forecast.members.single().avgDailyConsumption, 0.0)
+        assertEquals("2026-12-29", forecast.members.single().predictedExhaustionDate)
     }
 
     @Test
