@@ -33,7 +33,7 @@ data class UserSession(
     val isNewUser: Boolean = false
 ) {
     val activeRole: UserRole
-        get() = group?.role ?: UserRole.OWNER
+        get() = group?.role ?: UserRole.CLIENT
 
     val activeGroupId: Int?
         get() = group?.groupId

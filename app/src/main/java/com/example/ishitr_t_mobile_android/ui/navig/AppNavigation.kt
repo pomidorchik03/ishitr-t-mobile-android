@@ -15,10 +15,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,6 +47,7 @@ import com.example.ishitr_t_mobile_android.ui.stats.StatisticsScreen
 import com.example.ishitr_t_mobile_android.ui.stats.StatsMetricType
 import com.example.ishitr_t_mobile_android.ui.theme.AppTheme
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileBrandLogo
+import com.example.ishitr_t_mobile_android.ui.theme.TMobilePrimaryButton
 import com.example.ishitr_t_mobile_android.ui.theme.UserRole
 import com.example.ishitr_t_mobile_android.ui.verification.VerificationScreen
 import org.koin.androidx.compose.koinViewModel
@@ -58,9 +63,13 @@ fun AppNavigation() {
     val userSession by startupViewModel.userSession.collectAsStateWithLifecycle()
     val currentRole = userSession?.activeRole ?: UserRole.OWNER
 
-    when (startupAuthState) {
+    when (val state = startupAuthState) {
         StartupAuthState.Loading -> {
             StartupLoadingScreen()
+        }
+
+        is StartupAuthState.Error -> {
+            StartupErrorScreen(message = state.message, onRetry = startupViewModel::checkSession)
         }
 
         StartupAuthState.Authorized,
@@ -68,7 +77,7 @@ fun AppNavigation() {
         StartupAuthState.Unauthorized -> {
             val navController = rememberNavController()
             val startDestination = remember {
-                when (startupAuthState) {
+                when (state) {
                     StartupAuthState.Authorized -> AppRoute.Main.route
                     StartupAuthState.NeedsOnboarding -> AppRoute.Onboarding.route
                     else -> AppRoute.Login.route
@@ -183,7 +192,7 @@ fun AppNavigation() {
                             },
                             onConfirmSuccess = { session ->
                                 startupViewModel.onAuthorized(session)
-                                val targetRoute = if (session?.needsOnboarding == true) {
+                                val targetRoute = if (session.needsOnboarding) {
                                     AppRoute.Onboarding.route
                                 } else {
                                     AppRoute.Main.route
@@ -287,6 +296,33 @@ private fun StartupLoadingScreen() {
             color = AppTheme.colorScheme.primary,
             strokeWidth = 2.5.dp
         )
+    }
+}
+
+@Composable
+private fun StartupErrorScreen(
+    message: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(AppTheme.colorScheme.background)
+            .safeDrawingPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = AppTheme.dimensions.authContentHorizontalPadding),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(AppTheme.dimensions.spacingLarge, Alignment.CenterVertically)
+    ) {
+        TMobileBrandLogo()
+        Text(
+            text = message,
+            style = AppTheme.typography.authSubtitle,
+            color = AppTheme.colorScheme.error,
+            textAlign = TextAlign.Center
+        )
+        TMobilePrimaryButton(text = "Повторить", onClick = onRetry)
     }
 }
 

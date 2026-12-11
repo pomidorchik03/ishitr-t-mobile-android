@@ -81,15 +81,11 @@ class VerificationViewModel(
         }
     }
 
-    fun confirmAndSaveTokens(onSuccess: (UserSession?) -> Unit) {
+    fun confirmAndSaveTokens(onSuccess: (UserSession) -> Unit) {
         val state = _uiState.value
         if (!state.isConfirmEnabled) return
 
-        val repo = authRepository
-        if (repo == null) {
-            onSuccess(null)
-            return
-        }
+        val repo = authRepository ?: return
 
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }

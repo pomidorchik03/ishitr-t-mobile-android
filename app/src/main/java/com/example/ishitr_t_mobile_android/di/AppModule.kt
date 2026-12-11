@@ -34,7 +34,8 @@ val appModule = module {
             tokenStorage = get(),
             authRepository = get(),
             userRepository = get(),
-            sessionEventBus = get()
+            sessionEventBus = get(),
+            groupRepository = get()
         )
     }
     viewModel { LoginViewModel(authRepository = get()) }

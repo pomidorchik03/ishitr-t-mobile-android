@@ -11,10 +11,10 @@ import com.example.ishitr_t_mobile_android.data.network.dto.UserProfileDto
 import com.example.ishitr_t_mobile_android.data.network.safeApiCall
 import com.example.ishitr_t_mobile_android.ui.theme.UserRole
 
-class UserRepository(
+open class UserRepository(
     private val userService: UserService
 ) {
-    suspend fun getMe(): NetworkResult<UserSession> {
+    open suspend fun getMe(): NetworkResult<UserSession> {
         return when (val result = safeApiCall { userService.getMe() }) {
             is NetworkResult.Success -> NetworkResult.Success(
                 UserSession(

@@ -79,6 +79,7 @@ class GroupRepository(
     fun startSession(userId: Int) {
         val (request, previous) = synchronized(lock) {
             // Сам факт открытия сессии отмечает первичную загрузку, даже если ответ — 404.
+            if (session?.userId == userId) return
             val next = Session(userId, CoroutineScope(SupervisorJob() + dispatcher))
             val previous = session
             session = next
@@ -116,10 +117,12 @@ class GroupRepository(
         try {
             while (true) {
                 val revision = synchronized(lock) {
+                    checkSession(owner)
                     owner.revision
                 }
                 val result = fetchCurrentGroup(owner.userId)
                 synchronized(lock) {
+                    checkSession(owner)
                     if (revision == owner.revision) {
                         owner.needsReload = false
                         owner.inFlight = null
@@ -152,6 +155,9 @@ class GroupRepository(
         session ?: throw CancellationException("No active group session")
     }
 
+    private fun checkSession(owner: Session) {
+        if (session !== owner) throw CancellationException("Group session changed")
+    }
 
     // Все записи в оба потока происходят под lock; UI наблюдает атомарный снимок state.
     private fun publish(value: CurrentGroupState) {
@@ -165,17 +171,20 @@ class GroupRepository(
     ): NetworkResult<T> {
         val owner = requireSession()
         val result = call()
+        synchronized(lock) { checkSession(owner) }
         if (result is NetworkResult.Success) onSuccess(owner, result.data)
         return result
     }
 
     private fun replaceGroup(owner: Session, group: GroupDetail?) = synchronized(lock) {
+        checkSession(owner)
         owner.revision++
         owner.needsReload = false
         publish(CurrentGroupState(owner.userId, group, snapshotId = ++snapshotId))
     }
 
     private suspend fun reloadAfterMutation(owner: Session): NetworkResult<GroupDetail?> = synchronized(lock) {
+        checkSession(owner)
         owner.revision++
         owner.needsReload = true
         refreshLocked(owner)
@@ -237,11 +246,13 @@ class GroupRepository(
         val result = safeApiCall {
             val phones = readPhones()
             if (phones.isEmpty()) return@safeApiCall emptyList<InvitableUser>()
+            synchronized(lock) { checkSession(owner) }
             groupService.getContacts().contacts.asSequence()
                 .filter { it.userId != owner.userId && invitationPhone(it.phoneNumber) in phones }
                 .distinctBy { it.userId }
                 .map { it.toDomain() }.toList()
         }
+        synchronized(lock) { checkSession(owner) }
         return result
     }
 
@@ -295,6 +306,7 @@ class GroupRepository(
                 )
             )
         }
+        synchronized(lock) { checkSession(owner) }
         if (batchResult is NetworkResult.Error) return batchResult
 
         val batch = (batchResult as NetworkResult.Success).data
@@ -317,6 +329,7 @@ class GroupRepository(
         if (changes.values.any { it !is LimitChange.Rejected }) {
             // Сохраняем подтверждённые значения и при сбое следующего GET.
             synchronized(lock) {
+                checkSession(owner)
                 val current = group.value
                 if (confirmed.isNotEmpty() && current?.groupId == groupId && current.ownerId == owner.userId) {
                     replaceGroup(owner, current.copy(members = current.members.map { member ->
