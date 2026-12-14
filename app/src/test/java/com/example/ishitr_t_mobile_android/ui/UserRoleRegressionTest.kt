@@ -9,6 +9,7 @@ import com.example.ishitr_t_mobile_android.data.network.dto.GroupDetailResponse
 import com.example.ishitr_t_mobile_android.data.repository.GroupRepository
 import com.example.ishitr_t_mobile_android.data.repository.GroupTestFixtures.FakeGroupService
 import com.example.ishitr_t_mobile_android.data.repository.GroupTestFixtures.sampleGroupResponse
+import com.example.ishitr_t_mobile_android.ui.family.FamilyGroupViewModel
 import com.example.ishitr_t_mobile_android.ui.main.MainViewModel
 import com.example.ishitr_t_mobile_android.ui.theme.UserRole
 import kotlinx.coroutines.Dispatchers
@@ -71,6 +72,7 @@ class UserRoleRegressionTest {
         """.trimIndent())
         groupRepository.startSession(ownerSession.user.userId)
         val main = MainViewModel(groupRepository).track().also { it.bindSession(ownerSession) }
+        val family = FamilyGroupViewModel(groupRepository).track()
         runCurrent()
         val state = main.uiState.value
         assertEquals(false, state.isLoading)
@@ -79,6 +81,8 @@ class UserRoleRegressionTest {
         assertEquals(2, state.familyGroup?.membersCount)
         assertEquals("30", state.trafficMetric?.mainValue)
         assertEquals("600", state.minutesMetric?.mainValue)
+        assertEquals(listOf(1, 2), family.uiState.value.members.map { it.userId })
+        assertEquals(true, family.uiState.value.members.last().limitText.contains("150 мин"))
     }
 
     @Test
@@ -93,10 +97,12 @@ class UserRoleRegressionTest {
         assertEquals(1, groupCalls)
 
         val main = MainViewModel(groupRepository).track().also { it.bindSession(sessionWithoutGroup) }
+        val family = FamilyGroupViewModel(groupRepository).track()
         runCurrent()
         assertEquals(1, groupCalls)
         fun assertRoles(role: UserRole) {
             assertEquals(role, main.uiState.value.userRole)
+            assertEquals(role, family.uiState.value.userRole)
         }
         assertRoles(UserRole.OWNER)
 
@@ -106,11 +112,13 @@ class UserRoleRegressionTest {
         assertEquals(2, groupCalls)
         assertRoles(UserRole.CLIENT)
         assertEquals("Новое название", main.uiState.value.familyGroup?.title)
+        assertEquals("Новое название", family.uiState.value.groupName)
 
         groupRepository.clearSession()
         main.bindSession(ownerSession) // Даже если Compose ещё передаёт старый профиль.
         runCurrent()
         assertRoles(UserRole.CLIENT)
         assertNull(main.uiState.value.familyGroup)
+        assertNull(family.uiState.value.groupId)
     }
 }

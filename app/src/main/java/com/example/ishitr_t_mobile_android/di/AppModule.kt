@@ -51,12 +51,7 @@ val appModule = module {
     viewModel {
         MainViewModel(groupRepository = get(), nowMillis = android.os.SystemClock::elapsedRealtime)
     }
-    viewModel { (role: UserRole) ->
-        FamilyGroupViewModel(
-            initialRole = role,
-            groupRepository = get<GroupRepository>()
-        )
-    }
+    viewModel { FamilyGroupViewModel(groupRepository = get()) }
     viewModel { (role: UserRole) ->
         StatisticsViewModel(
             initialRole = role,

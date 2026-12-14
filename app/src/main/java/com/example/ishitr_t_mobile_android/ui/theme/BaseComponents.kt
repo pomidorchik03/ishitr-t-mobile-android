@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -42,6 +43,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,6 +61,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
@@ -1420,4 +1425,129 @@ internal fun TMobileGroupOverviewCard(
             }
         }
     }
+}
+
+internal data class TMobileMemberCardAvatar(val initials: String, val background: Color, val foreground: Color)
+
+internal data class TMobileMemberUsage(val text: String, val color: Color)
+
+/** 32. Карточка участника с аватаром, подписью и необязательными бейджем, расходом и действием. */
+@Composable
+internal fun TMobileFamilyMemberCard(
+    name: String,
+    avatar: TMobileMemberCardAvatar,
+    ownerBadge: String?,
+    subtitle: String,
+    subtitleColor: Color,
+    usage: TMobileMemberUsage?,
+    onEditClick: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val dimensions = AppTheme.dimensions
+    val colors = AppTheme.colorScheme
+    TMobileSurfaceCard(modifier = modifier) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier.size(dimensions.memberAvatarSize).clip(AppTheme.shapes.pillShape).background(avatar.background),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(avatar.initials, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = avatar.foreground)
+            }
+            Spacer(Modifier.width(dimensions.cardSpacing))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, style = AppTheme.typography.memberName, color = colors.onSurface)
+                    if (ownerBadge != null) {
+                        Spacer(Modifier.width(dimensions.spacingSmall))
+                        TMobileRoleBadge(text = ownerBadge, isOwner = true)
+                    }
+                }
+                Spacer(Modifier.height(dimensions.spacingTiny))
+                Text(subtitle, style = AppTheme.typography.memberSubtitle, color = subtitleColor)
+                if (usage != null) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(usage.text, style = AppTheme.typography.memberUsage, color = usage.color)
+                }
+            }
+            if (onEditClick != null) {
+                Spacer(Modifier.width(dimensions.spacingSmall))
+                TMobileActionIconButton(
+                    icon = Icons.Default.Edit,
+                    containerColor = colors.outline,
+                    iconColor = colors.onSurfaceVariant,
+                    contentDescription = "Изменить лимит",
+                    onClick = onEditClick
+                )
+            }
+        }
+    }
+}
+
+/** 33. Редактор лимита с пошаговыми кнопками и нажатием на значение для ручного ввода. */
+@Composable
+internal fun TMobileLimitStepper(
+    label: String,
+    displayValue: String,
+    changed: Boolean,
+    canDecrease: Boolean,
+    canIncrease: Boolean,
+    canEdit: Boolean,
+    onDecrease: () -> Unit,
+    onIncrease: () -> Unit,
+    onEdit: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = AppTheme.colorScheme
+    Row(modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = AppTheme.typography.buttonSmall)
+        IconButton(
+            onClick = onDecrease,
+            enabled = canDecrease,
+            modifier = Modifier.semantics { contentDescription = "Уменьшить: $label" }
+        ) { Text("−", style = AppTheme.typography.topBarTitle) }
+        Surface(
+            onClick = onEdit,
+            enabled = canEdit,
+            shape = RoundedCornerShape(10.dp),
+            color = colors.outline.copy(alpha = 0.4f),
+            border = if (changed) BorderStroke(1.dp, colors.primary) else null
+        ) {
+            Text(displayValue, Modifier.padding(8.dp), color = if (changed) colors.primary else colors.onSurface)
+        }
+        IconButton(
+            onClick = onIncrease,
+            enabled = canIncrease,
+            modifier = Modifier.semantics { contentDescription = "Увеличить: $label" }
+        ) { Text("+", style = AppTheme.typography.topBarTitle) }
+    }
+}
+
+/** 34. Диалог ручного ввода лимита; значение и результат проверки задаёт экран. */
+@Composable
+internal fun TMobileLimitInputDialog(
+    title: String,
+    value: String,
+    rangeLabel: String,
+    keyboardType: KeyboardType,
+    valid: Boolean,
+    onValueChange: (String) -> Unit,
+    onApply: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                isError = !valid,
+                label = { Text(rangeLabel) },
+                keyboardOptions = KeyboardOptions(keyboardType = keyboardType)
+            )
+        },
+        confirmButton = { TextButton(enabled = valid, onClick = onApply) { Text("Применить") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }
+    )
 }

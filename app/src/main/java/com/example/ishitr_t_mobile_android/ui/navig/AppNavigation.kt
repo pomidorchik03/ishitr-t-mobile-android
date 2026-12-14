@@ -245,7 +245,6 @@ fun AppNavigation() {
 
                     composable(AppRoute.Family.route) {
                         FamilyGroupScreen(
-                            userRole = currentRole,
                             onBackClick = {
                                 navController.safePopBackStack()
                             },
