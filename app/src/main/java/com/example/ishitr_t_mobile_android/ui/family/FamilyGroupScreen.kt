@@ -59,6 +59,7 @@ import org.koin.androidx.compose.koinViewModel
 
 @Composable
 fun FamilyGroupScreen(
+    onAddMember: (Int) -> Unit = {},
     onBackClick: () -> Unit = {},
     onNavigateToStats: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -80,6 +81,7 @@ fun FamilyGroupScreen(
             when (event) {
                 FamilyGroupUiEvent.OnBackClick -> onBackClick()
                 FamilyGroupUiEvent.OnGroupStatsClick -> onNavigateToStats()
+                FamilyGroupUiEvent.OnEmptySlotClick -> if (uiState.canShowAddMemberControls) uiState.groupId?.let(onAddMember)
                 else -> viewModel.onEvent(event)
             }
         },

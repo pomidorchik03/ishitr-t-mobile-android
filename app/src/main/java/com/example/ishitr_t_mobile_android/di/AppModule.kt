@@ -8,6 +8,7 @@ import com.example.ishitr_t_mobile_android.data.repository.TokenStorage
 import com.example.ishitr_t_mobile_android.data.repository.UserRepository
 import com.example.ishitr_t_mobile_android.data.repository.devicePhones
 import com.example.ishitr_t_mobile_android.ui.family.FamilyGroupViewModel
+import com.example.ishitr_t_mobile_android.ui.addmember.AddMemberViewModel
 import com.example.ishitr_t_mobile_android.ui.login.LoginViewModel
 import com.example.ishitr_t_mobile_android.ui.main.MainViewModel
 import com.example.ishitr_t_mobile_android.ui.navig.AppStartupViewModel
@@ -52,6 +53,7 @@ val appModule = module {
         MainViewModel(groupRepository = get(), nowMillis = android.os.SystemClock::elapsedRealtime)
     }
     viewModel { FamilyGroupViewModel(groupRepository = get()) }
+    viewModel { (groupId: Int) -> AddMemberViewModel(groupId, get()) }
     viewModel { (role: UserRole) ->
         StatisticsViewModel(
             initialRole = role,

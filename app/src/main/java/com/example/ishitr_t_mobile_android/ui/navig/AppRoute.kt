@@ -30,6 +30,9 @@ sealed class AppRoute(val route: String) {
     data object Onboarding : AppRoute("onboarding")
     data object Main : AppRoute("main")
     data object Family : AppRoute("family")
+    data object AddMember : AppRoute("family/{groupId}/add") {
+        fun createRoute(groupId: Int) = "family/$groupId/add"
+    }
     data object Stats : AppRoute("stats?metric={metric}") {
         const val ARG_METRIC = "metric"
         fun createRoute(metric: StatsMetricType = StatsMetricType.GIGABYTES): String {

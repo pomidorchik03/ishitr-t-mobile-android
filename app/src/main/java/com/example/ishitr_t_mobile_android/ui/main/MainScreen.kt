@@ -53,6 +53,7 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun MainScreen(
     userSession: UserSession?,
+    onAddMember: (Int) -> Unit = {},
     onNavigateToFamily: () -> Unit = {},
     onNavigateToStats: (StatsMetricType) -> Unit = {},
     onLogoutClick: () -> Unit = {},
@@ -74,6 +75,7 @@ fun MainScreen(
                     viewModel.onEvent(event)
                     onLogoutClick()
                 }
+                MainUiEvent.OnAddFamilyMemberClick -> uiState.familyGroup?.takeIf { it.canShowAddButton(uiState.userRole) }?.let { onAddMember(it.groupId) } ?: Unit
                 MainUiEvent.OnOpenFamilyGroupClick,
                 MainUiEvent.OnAlertBannerClick -> {
                     if (uiState.hasActiveGroup) onNavigateToFamily()

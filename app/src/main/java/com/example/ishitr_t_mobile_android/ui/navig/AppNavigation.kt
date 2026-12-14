@@ -40,6 +40,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.ishitr_t_mobile_android.ui.family.FamilyGroupScreen
+import com.example.ishitr_t_mobile_android.ui.addmember.AddMemberScreen
 import com.example.ishitr_t_mobile_android.ui.login.LoginScreen
 import com.example.ishitr_t_mobile_android.ui.main.MainScreen
 import com.example.ishitr_t_mobile_android.ui.onboarding.OnboardingScreen
@@ -226,6 +227,7 @@ fun AppNavigation() {
                     composable(AppRoute.Main.route) {
                         MainScreen(
                             userSession = userSession,
+                            onAddMember = { navController.navigateSingleTop(AppRoute.AddMember.createRoute(it)) },
                             onNavigateToFamily = {
                                 navController.navigateSingleTop(AppRoute.Family.route)
                             },
@@ -245,6 +247,7 @@ fun AppNavigation() {
 
                     composable(AppRoute.Family.route) {
                         FamilyGroupScreen(
+                            onAddMember = { navController.navigateSingleTop(AppRoute.AddMember.createRoute(it)) },
                             onBackClick = {
                                 navController.safePopBackStack()
                             },
@@ -274,6 +277,10 @@ fun AppNavigation() {
                                 navController.safePopBackStack()
                             }
                         )
+                    }
+
+                    composable(AppRoute.AddMember.route, arguments = listOf(navArgument("groupId") { type = NavType.IntType })) { entry ->
+                        AddMemberScreen(requireNotNull(entry.arguments).getInt("groupId"), onBack = { navController.popBackStack() })
                     }
                 }
             }
