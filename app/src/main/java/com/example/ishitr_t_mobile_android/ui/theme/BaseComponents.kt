@@ -16,12 +16,17 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -33,7 +38,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -1223,4 +1230,126 @@ private fun AuthInputDecoration(
         }
         innerTextField()
     }
+}
+
+/**
+ * 18. Страница участника с навигацией, областью содержимого и нижней кнопкой действия.
+ */
+@Composable
+fun TMobileMemberPage(
+    title: String,
+    action: String,
+    enabled: Boolean,
+    onBack: () -> Unit,
+    onAction: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable (Modifier) -> Unit
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(AppTheme.colorScheme.background)
+            .safeDrawingPadding()
+            .imePadding()
+            .padding(horizontal = AppTheme.dimensions.spacingExtraLarge)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(AppTheme.dimensions.topBarHeight),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Назад", tint = AppTheme.colorScheme.onBackground)
+            }
+            Text(title, style = AppTheme.typography.topBarTitle, color = AppTheme.colorScheme.onBackground)
+        }
+        content(Modifier.fillMaxWidth().weight(1f))
+        TMobilePrimaryButton(
+            text = action,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            enabled = enabled,
+            shape = RoundedCornerShape(12.dp),
+            onClick = onAction
+        )
+    }
+}
+
+/**
+ * 19. Круглый аватар с готовыми инициалами.
+ */
+@Composable
+fun TMobileMemberAvatar(
+    initials: String,
+    color: Color,
+    size: Dp,
+    modifier: Modifier = Modifier
+) {
+    Box(modifier.size(size).background(color, CircleShape), contentAlignment = Alignment.Center) {
+        Text(initials, color = Color.White, style = AppTheme.typography.buttonSmall)
+    }
+}
+
+/**
+ * 20. Короткий заголовок раздела; регистр текста задаёт вызывающий экран.
+ */
+@Composable
+fun TMobileSectionTitle(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = AppTheme.colorScheme.onSurfaceVariant
+) {
+    Text(text, modifier = modifier, style = AppTheme.typography.cardOverline, color = color)
+}
+
+/**
+ * 21. Центрированный индикатор загрузки содержимого экрана.
+ */
+@Composable
+fun TMobileCenteredLoadingIndicator(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.fillMaxWidth().padding(vertical = 48.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        CircularProgressIndicator(color = AppTheme.colorScheme.primary)
+    }
+}
+
+/**
+ * 22. Диалог с прокручиваемой формой и кнопками подтверждения и отмены.
+ */
+@Composable
+fun TMobileFormDialog(
+    title: String,
+    confirmText: String,
+    confirmEnabled: Boolean,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissText: String = "Отмена",
+    content: @Composable ColumnScope.() -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = modifier,
+        containerColor = AppTheme.colorScheme.surface,
+        title = {
+            Text(title, style = AppTheme.typography.cardTitle, color = AppTheme.colorScheme.onSurface)
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                content = content
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm, enabled = confirmEnabled) {
+                Text(confirmText, color = AppTheme.colorScheme.primary)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(dismissText, color = AppTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    )
 }
