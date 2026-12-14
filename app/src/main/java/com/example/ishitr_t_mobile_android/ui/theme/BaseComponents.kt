@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -172,7 +173,7 @@ fun TMobileTopBar(
         ) {
             Icon(
                 imageVector = actionIcon,
-                contentDescription = null,
+                contentDescription = "Обновить данные",
                 tint = accentColor,
                 modifier = Modifier.size(AppTheme.dimensions.topBarIconSize)
             )
@@ -401,7 +402,7 @@ fun TMobileMetricCard(
     label: String,
     mainValue: String,
     suffix: String,
-    progress: Float,
+    progress: Float?,
     accentColor: Color,
     statusText: String,
     modifier: Modifier = Modifier,
@@ -444,13 +445,14 @@ fun TMobileMetricCard(
 
         Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingLarge))
 
-        TMobileProgressBar(
-            progress = progress,
-            accentColor = accentColor,
-            trackColor = trackColor
-        )
-
-        Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingMedium))
+        if (progress != null) {
+            TMobileProgressBar(
+                progress = progress,
+                accentColor = accentColor,
+                trackColor = trackColor
+            )
+            Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingMedium))
+        }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (!statusPrefixEmoji.isNullOrEmpty()) {
@@ -1352,4 +1354,70 @@ fun TMobileFormDialog(
             }
         }
     )
+}
+
+/** 30. Карточка пустого состояния с пояснением и основным действием. */
+@Composable
+internal fun TMobileEmptyStateCard(
+    overline: String,
+    title: String,
+    description: String,
+    actionLabel: String,
+    onAction: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    TMobileSurfaceCard(modifier = modifier) {
+        TMobileSectionTitle(overline)
+        Spacer(Modifier.height(AppTheme.dimensions.spacingSmall))
+        Text(title, style = AppTheme.typography.cardTitle, color = AppTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(AppTheme.dimensions.spacingSmall))
+        Text(description, style = AppTheme.typography.authSubtitle, color = AppTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(AppTheme.dimensions.spacingLarge))
+        TMobilePrimaryButton(text = actionLabel, modifier = Modifier.fillMaxWidth(), onClick = onAction)
+    }
+}
+
+/** 31. Карточка группы с названием, аватарами и необязательным действием добавления. */
+@Composable
+internal fun TMobileGroupOverviewCard(
+    overline: String,
+    title: String,
+    avatarColors: List<Color>,
+    membersCountText: String,
+    onOpenClick: () -> Unit,
+    onAddMemberClick: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val dimensions = AppTheme.dimensions
+    TMobileSurfaceCard(
+        modifier = modifier.heightIn(min = dimensions.familyCardMinHeight),
+        innerPadding = dimensions.familyCardInnerPadding,
+        onClick = onOpenClick
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().heightIn(min = dimensions.familyCardMinHeight - dimensions.familyCardInnerPadding * 2),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                TMobileSectionTitle(overline)
+                Spacer(Modifier.height(dimensions.spacingExtraSmall))
+                Text(title, style = AppTheme.typography.cardTitle, color = AppTheme.colorScheme.onSurface)
+            }
+            Spacer(Modifier.height(dimensions.spacingLarge))
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TMobileOverlappingAvatars(
+                    avatarColors = avatarColors,
+                    showAddButton = onAddMemberClick != null,
+                    onAddClick = onAddMemberClick
+                )
+                Spacer(Modifier.width(dimensions.spacingMedium))
+                Text(
+                    membersCountText,
+                    style = AppTheme.typography.greetingOverline.copy(fontWeight = FontWeight.Medium),
+                    color = AppTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.weight(1f))
+            }
+        }
+    }
 }

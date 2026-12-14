@@ -48,7 +48,9 @@ val appModule = module {
         )
     }
     viewModel { OnboardingViewModel(userRepository = get()) }
-    viewModel { MainViewModel() }
+    viewModel {
+        MainViewModel(groupRepository = get(), nowMillis = android.os.SystemClock::elapsedRealtime)
+    }
     viewModel { (role: UserRole) ->
         FamilyGroupViewModel(
             initialRole = role,

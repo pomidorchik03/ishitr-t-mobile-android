@@ -225,7 +225,7 @@ fun AppNavigation() {
 
                     composable(AppRoute.Main.route) {
                         MainScreen(
-                            userRole = currentRole,
+                            userSession = userSession,
                             onNavigateToFamily = {
                                 navController.navigateSingleTop(AppRoute.Family.route)
                             },
