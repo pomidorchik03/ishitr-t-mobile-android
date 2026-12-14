@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -51,9 +52,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 
@@ -1139,5 +1140,87 @@ fun TMobilePeriodStackedBarChart(
                 }
             }
         }
+    }
+}
+
+/**
+ * 17. Однострочное поле авторизации с передаваемыми извне текстом и выделением.
+ */
+@Composable
+fun TMobileAuthInput(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    isError: Boolean = false,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default
+) {
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        enabled = enabled,
+        singleLine = true,
+        textStyle = AppTheme.typography.phoneInputText.copy(color = AppTheme.colorScheme.onSurface),
+        keyboardOptions = keyboardOptions,
+        cursorBrush = SolidColor(AppTheme.colorScheme.primary),
+        decorationBox = { innerTextField ->
+            AuthInputDecoration(value.text.isEmpty(), placeholder, isError, innerTextField)
+        }
+    )
+}
+
+/**
+ * 17b. Однострочное поле авторизации, в котором редактор сам хранит выделение.
+ */
+@Composable
+fun TMobileAuthInput(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    isError: Boolean = false,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default
+) {
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        enabled = enabled,
+        singleLine = true,
+        textStyle = AppTheme.typography.phoneInputText.copy(color = AppTheme.colorScheme.onSurface),
+        keyboardOptions = keyboardOptions,
+        cursorBrush = SolidColor(AppTheme.colorScheme.primary),
+        decorationBox = { innerTextField ->
+            AuthInputDecoration(value.isEmpty(), placeholder, isError, innerTextField)
+        }
+    )
+}
+
+@Composable
+private fun AuthInputDecoration(
+    isEmpty: Boolean,
+    placeholder: String,
+    isError: Boolean,
+    innerTextField: @Composable () -> Unit
+) {
+    val colors = AppTheme.colorScheme
+    val shape = AppTheme.shapes.inputFieldShape
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(AppTheme.dimensions.phoneInputHeight)
+            .clip(shape)
+            .background(colors.surface)
+            .border(1.5.dp, if (isError) colors.error else colors.onSurfaceVariant.copy(alpha = 0.75f), shape)
+            .padding(horizontal = 18.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        if (isEmpty) {
+            Text(placeholder, style = AppTheme.typography.phoneInputText, color = colors.onSurfaceVariant)
+        }
+        innerTextField()
     }
 }

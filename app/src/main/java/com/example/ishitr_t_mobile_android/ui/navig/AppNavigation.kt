@@ -216,6 +216,9 @@ fun AppNavigation() {
                                     popUpTo(navController.graph.id) { inclusive = true }
                                     launchSingleTop = true
                                 }
+                            },
+                            onBackClick = {
+                                navController.safePopBackStack()
                             }
                         )
                     }

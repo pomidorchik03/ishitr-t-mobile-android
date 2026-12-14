@@ -37,6 +37,7 @@ data class OnboardingUiState(
 }
 
 sealed interface OnboardingUiEvent {
+    data object OnBackClick : OnboardingUiEvent
     data class OnNameChanged(val value: String) : OnboardingUiEvent
     data object OnSubmitClick : OnboardingUiEvent
 }
@@ -57,6 +58,7 @@ class OnboardingViewModel(
 
     fun onEvent(event: OnboardingUiEvent) {
         when (event) {
+            OnboardingUiEvent.OnBackClick -> Unit
             is OnboardingUiEvent.OnNameChanged -> {
                 val limited = event.value.take(OnboardingUiState.MAX_NAME_LENGTH)
                 _uiState.update { it.copy(name = limited, errorMessage = null) }

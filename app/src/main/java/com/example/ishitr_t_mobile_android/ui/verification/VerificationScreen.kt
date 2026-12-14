@@ -52,7 +52,7 @@ fun VerificationScreen(
     sessionId: String,
     cooldownSeconds: Int,
     onBackClick: () -> Unit,
-    onConfirmSuccess: (UserSession?) -> Unit,
+    onConfirmSuccess: (UserSession) -> Unit,
     onChangePhoneClick: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: VerificationViewModel = koinViewModel {

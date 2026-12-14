@@ -1,8 +1,5 @@
 package com.example.ishitr_t_mobile_android.ui.login
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,20 +7,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
@@ -33,9 +25,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ishitr_t_mobile_android.ui.theme.AppTheme
 import com.example.ishitr_t_mobile_android.ui.theme.IshitrtmobileandroidTheme
+import com.example.ishitr_t_mobile_android.ui.theme.TMobileAuthInput
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileBackTopBar
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileBrandLogo
 import com.example.ishitr_t_mobile_android.ui.theme.TMobilePrimaryButton
+import com.example.ishitr_t_mobile_android.ui.theme.TMobileSectionTitle
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
@@ -82,11 +76,6 @@ fun LoginScreenContent(
         selection = TextRange(state.phoneNumber.length)
     )
     val hasError = !state.errorMessage.isNullOrBlank()
-    val inputBorderColor = if (hasError) {
-        AppTheme.colorScheme.error
-    } else {
-        AppTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
-    }
 
     Scaffold(
         modifier = modifier,
@@ -134,51 +123,19 @@ fun LoginScreenContent(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.Start
             ) {
-                Text(
-                    text = state.phoneLabel.uppercase(),
-                    style = AppTheme.typography.cardOverline,
-                    color = AppTheme.colorScheme.onSurfaceVariant
-                )
+                TMobileSectionTitle(state.phoneLabel.uppercase())
 
                 Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingSmall))
 
-                BasicTextField(
+                TMobileAuthInput(
                     value = phoneFieldValue,
                     onValueChange = { newValue ->
                         onEvent(LoginUiEvent.OnPhoneNumberChanged(newValue.text))
                     },
+                    placeholder = state.phonePlaceholder,
                     enabled = !state.isLoading,
-                    singleLine = true,
-                    textStyle = AppTheme.typography.phoneInputText.copy(
-                        color = AppTheme.colorScheme.onSurface
-                    ),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    cursorBrush = SolidColor(AppTheme.colorScheme.primary),
-                    decorationBox = { innerTextField ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(AppTheme.dimensions.phoneInputHeight)
-                                .clip(AppTheme.shapes.inputFieldShape)
-                                .background(AppTheme.colorScheme.surface)
-                                .border(
-                                    width = 1.5.dp,
-                                    color = inputBorderColor,
-                                    shape = AppTheme.shapes.inputFieldShape
-                                )
-                                .padding(horizontal = 18.dp),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            if (state.phoneNumber.isEmpty()) {
-                                Text(
-                                    text = state.phonePlaceholder,
-                                    style = AppTheme.typography.phoneInputText,
-                                    color = AppTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            innerTextField()
-                        }
-                    }
+                    isError = hasError,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
                 )
 
                 Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingMedium))
