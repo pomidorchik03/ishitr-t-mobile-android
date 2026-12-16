@@ -41,6 +41,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.ishitr_t_mobile_android.ui.family.FamilyGroupScreen
 import com.example.ishitr_t_mobile_android.ui.addmember.AddMemberScreen
+import com.example.ishitr_t_mobile_android.ui.memberdetails.MemberDetailsScreen
 import com.example.ishitr_t_mobile_android.ui.login.LoginScreen
 import com.example.ishitr_t_mobile_android.ui.main.MainScreen
 import com.example.ishitr_t_mobile_android.ui.onboarding.OnboardingScreen
@@ -248,6 +249,9 @@ fun AppNavigation() {
                     composable(AppRoute.Family.route) {
                         FamilyGroupScreen(
                             onAddMember = { navController.navigateSingleTop(AppRoute.AddMember.createRoute(it)) },
+                            onEditMember = { group, member ->
+                                navController.navigateSingleTop(AppRoute.MemberDetails.createRoute(group, member))
+                            },
                             onBackClick = {
                                 navController.safePopBackStack()
                             },
@@ -281,6 +285,12 @@ fun AppNavigation() {
 
                     composable(AppRoute.AddMember.route, arguments = listOf(navArgument("groupId") { type = NavType.IntType })) { entry ->
                         AddMemberScreen(requireNotNull(entry.arguments).getInt("groupId"), onBack = { navController.popBackStack() })
+                    }
+                    composable(AppRoute.MemberDetails.route, arguments = listOf(
+                        navArgument("groupId") { type = NavType.IntType }, navArgument("memberId") { type = NavType.IntType }
+                    )) { entry ->
+                        val args = requireNotNull(entry.arguments)
+                        MemberDetailsScreen(args.getInt("groupId"), args.getInt("memberId"), onBack = { navController.popBackStack() })
                     }
                 }
             }
