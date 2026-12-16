@@ -5,11 +5,18 @@ import androidx.lifecycle.viewModelScope
 import com.example.ishitr_t_mobile_android.data.model.GroupContext
 import com.example.ishitr_t_mobile_android.data.model.UserProfile
 import com.example.ishitr_t_mobile_android.data.model.UserSession
+import com.example.ishitr_t_mobile_android.data.network.api.StatsService
+import com.example.ishitr_t_mobile_android.data.network.dto.ForecastResponse
 import com.example.ishitr_t_mobile_android.data.network.dto.GroupDetailResponse
+import com.example.ishitr_t_mobile_android.data.network.dto.HistoryResponse
+import com.example.ishitr_t_mobile_android.data.network.dto.PeriodListResponse
+import com.example.ishitr_t_mobile_android.data.network.dto.StatisticsResponse
 import com.example.ishitr_t_mobile_android.data.repository.GroupRepository
 import com.example.ishitr_t_mobile_android.data.repository.GroupTestFixtures.FakeGroupService
 import com.example.ishitr_t_mobile_android.data.repository.GroupTestFixtures.sampleGroupResponse
+import com.example.ishitr_t_mobile_android.data.repository.StatsRepository
 import com.example.ishitr_t_mobile_android.ui.family.FamilyGroupViewModel
+import com.example.ishitr_t_mobile_android.ui.history.HistoryViewModel
 import com.example.ishitr_t_mobile_android.ui.main.MainViewModel
 import com.example.ishitr_t_mobile_android.ui.theme.UserRole
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +32,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
+import java.net.SocketTimeoutException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class UserRoleRegressionTest {
@@ -39,6 +47,7 @@ class UserRoleRegressionTest {
             return groupResponse
         }
     }, dispatcher)
+    private val statsRepository = StatsRepository(FakeStatsService)
     private val sessionWithoutGroup = UserSession(
         user = UserProfile(userId = group.ownerId, phoneNumber = "+79990000001", name = "Анна", createdAt = "2026-11-01"),
         group = null
@@ -98,11 +107,16 @@ class UserRoleRegressionTest {
 
         val main = MainViewModel(groupRepository).track().also { it.bindSession(sessionWithoutGroup) }
         val family = FamilyGroupViewModel(groupRepository).track()
+        val history = HistoryViewModel(statsRepository, groupRepository).track()
+        val reopenedHistory = HistoryViewModel(statsRepository, groupRepository).track()
         runCurrent()
         assertEquals(1, groupCalls)
+        assertEquals(2, FakeStatsService.historyCalls)
         fun assertRoles(role: UserRole) {
             assertEquals(role, main.uiState.value.userRole)
             assertEquals(role, family.uiState.value.userRole)
+            assertEquals(role, history.uiState.value.userRole)
+            assertEquals(role, reopenedHistory.uiState.value.userRole)
         }
         assertRoles(UserRole.OWNER)
 
@@ -113,6 +127,7 @@ class UserRoleRegressionTest {
         assertRoles(UserRole.CLIENT)
         assertEquals("Новое название", main.uiState.value.familyGroup?.title)
         assertEquals("Новое название", family.uiState.value.groupName)
+        assertEquals("Новое название", history.uiState.value.groupName)
 
         groupRepository.clearSession()
         main.bindSession(ownerSession) // Даже если Compose ещё передаёт старый профиль.
@@ -120,5 +135,19 @@ class UserRoleRegressionTest {
         assertRoles(UserRole.CLIENT)
         assertNull(main.uiState.value.familyGroup)
         assertNull(family.uiState.value.groupId)
+        assertNull(history.uiState.value.groupName)
+    }
+
+    private object FakeStatsService : StatsService {
+        var historyCalls = 0
+        override suspend fun getHistory(groupId: Int, limit: Int, offset: Int): HistoryResponse {
+            historyCalls++
+            return HistoryResponse()
+        }
+        override suspend fun getPeriods(groupId: Int) = PeriodListResponse(groupId)
+        override suspend fun getStatistics(groupId: Int, periodId: Int?, resourceType: String?) =
+            StatisticsResponse(groupId, periodId ?: 1, periodStart = "2026-11-01", periodEnd = "2026-11-30")
+        override suspend fun getForecast(groupId: Int, resourceType: String?): ForecastResponse =
+            throw SocketTimeoutException()
     }
 }

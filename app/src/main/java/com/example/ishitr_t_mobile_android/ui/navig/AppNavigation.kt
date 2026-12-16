@@ -42,6 +42,7 @@ import androidx.navigation.navArgument
 import com.example.ishitr_t_mobile_android.ui.family.FamilyGroupScreen
 import com.example.ishitr_t_mobile_android.ui.addmember.AddMemberScreen
 import com.example.ishitr_t_mobile_android.ui.memberdetails.MemberDetailsScreen
+import com.example.ishitr_t_mobile_android.ui.history.HistoryScreen
 import com.example.ishitr_t_mobile_android.ui.login.LoginScreen
 import com.example.ishitr_t_mobile_android.ui.main.MainScreen
 import com.example.ishitr_t_mobile_android.ui.onboarding.OnboardingScreen
@@ -257,6 +258,9 @@ fun AppNavigation() {
                             },
                             onNavigateToStats = {
                                 navController.navigateSingleTop(AppRoute.Stats.createRoute())
+                            },
+                            onNavigateToHistory = {
+                                navController.navigateSingleTop(AppRoute.History.route)
                             }
                         )
                     }
@@ -279,6 +283,9 @@ fun AppNavigation() {
                             initialMetric = initialMetric,
                             onBackClick = {
                                 navController.safePopBackStack()
+                            },
+                            onNavigateToHistory = {
+                                navController.navigateSingleTop(AppRoute.History.route)
                             }
                         )
                     }
@@ -291,6 +298,13 @@ fun AppNavigation() {
                     )) { entry ->
                         val args = requireNotNull(entry.arguments)
                         MemberDetailsScreen(args.getInt("groupId"), args.getInt("memberId"), onBack = { navController.popBackStack() })
+                    }
+                    composable(AppRoute.History.route) {
+                        HistoryScreen(
+                            onBackClick = {
+                                navController.safePopBackStack()
+                            }
+                        )
                     }
                 }
             }

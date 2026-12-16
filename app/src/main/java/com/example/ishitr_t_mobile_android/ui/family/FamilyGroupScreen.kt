@@ -63,6 +63,7 @@ fun FamilyGroupScreen(
     onEditMember: (Int, Int) -> Unit = { _, _ -> },
     onBackClick: () -> Unit = {},
     onNavigateToStats: () -> Unit = {},
+    onNavigateToHistory: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: FamilyGroupViewModel = koinViewModel()
 ) {
@@ -82,6 +83,7 @@ fun FamilyGroupScreen(
             when (event) {
                 FamilyGroupUiEvent.OnBackClick -> onBackClick()
                 FamilyGroupUiEvent.OnGroupStatsClick -> onNavigateToStats()
+                FamilyGroupUiEvent.OnHistoryClick -> onNavigateToHistory()
                 FamilyGroupUiEvent.OnEmptySlotClick -> if (uiState.canShowAddMemberControls) uiState.groupId?.let(onAddMember)
                 is FamilyGroupUiEvent.OnEditMemberClick -> if (uiState.userRole.isOwner) uiState.groupId?.let { onEditMember(it, event.userId) }
                 else -> viewModel.onEvent(event)

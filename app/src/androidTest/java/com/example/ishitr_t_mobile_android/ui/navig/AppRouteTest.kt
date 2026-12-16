@@ -58,10 +58,16 @@ class AppRouteTest {
             AppRoute.Onboarding,
             AppRoute.Main,
             AppRoute.Family,
-            AppRoute.Stats
+            AppRoute.Stats,
+            AppRoute.History
         ).map { it.route }
 
         assertEquals(routes.size, routes.toSet().size)
+    }
+
+    @Test
+    fun historyRoute_hasStablePath() {
+        assertEquals("history", AppRoute.History.route)
     }
 
     private companion object {

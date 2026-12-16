@@ -42,4 +42,5 @@ sealed class AppRoute(val route: String) {
             return "stats?$ARG_METRIC=${metric.name}"
         }
     }
+    data object History : AppRoute("history")
 }

@@ -10,6 +10,7 @@ import com.example.ishitr_t_mobile_android.data.repository.devicePhones
 import com.example.ishitr_t_mobile_android.ui.family.FamilyGroupViewModel
 import com.example.ishitr_t_mobile_android.ui.addmember.AddMemberViewModel
 import com.example.ishitr_t_mobile_android.ui.memberdetails.MemberDetailsViewModel
+import com.example.ishitr_t_mobile_android.ui.history.HistoryViewModel
 import com.example.ishitr_t_mobile_android.ui.login.LoginViewModel
 import com.example.ishitr_t_mobile_android.ui.main.MainViewModel
 import com.example.ishitr_t_mobile_android.ui.navig.AppStartupViewModel
@@ -62,4 +63,5 @@ val appModule = module {
             statsRepository = get<StatsRepository>()
         )
     }
+    viewModel { HistoryViewModel(statsRepository = get(), groupRepository = get()) }
 }

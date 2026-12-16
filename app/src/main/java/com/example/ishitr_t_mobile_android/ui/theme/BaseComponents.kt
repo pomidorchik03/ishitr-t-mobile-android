@@ -41,6 +41,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -48,6 +50,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,6 +72,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
@@ -1359,6 +1366,108 @@ fun TMobileFormDialog(
             }
         }
     )
+}
+
+/** 27. Фильтр периода: кнопка с текущей подписью и списком вариантов. */
+@Composable
+internal fun <T> TMobileMonthPicker(
+    selectedLabel: String,
+    options: List<Pair<T, String>>,
+    onMonthSelected: (T) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier) {
+        TMobileDropdownPill(text = selectedLabel, onClick = { expanded = true })
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            containerColor = AppTheme.colorScheme.surface
+        ) {
+            options.forEach { (key, label) ->
+                DropdownMenuItem(
+                    text = { Text(label, style = AppTheme.typography.memberSubtitle, color = AppTheme.colorScheme.onSurface) },
+                    onClick = {
+                        expanded = false
+                        onMonthSelected(key)
+                    }
+                )
+            }
+        }
+    }
+}
+
+internal data class TMobileSummaryMetric(val label: String, val value: String, val valueColor: Color)
+
+/** 28. Карточка сводки с равными колонками показателей. */
+@Composable
+internal fun TMobileLimitSummaryCard(
+    metrics: List<TMobileSummaryMetric>,
+    modifier: Modifier = Modifier
+) {
+    TMobileSurfaceCard(modifier = modifier, innerPadding = AppTheme.dimensions.dayCardInnerPadding) {
+        Row(Modifier.fillMaxWidth()) {
+            metrics.forEach { metric ->
+                Column(Modifier.weight(1f)) {
+                    Text(metric.label, style = AppTheme.typography.cardOverline, color = AppTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(AppTheme.dimensions.spacingExtraSmall))
+                    Text(metric.value, style = AppTheme.typography.cardTitle, color = metric.valueColor)
+                }
+            }
+        }
+    }
+}
+
+internal data class TMobileEventBadgeStyle(val glyph: String, val background: Color, val foreground: Color)
+
+/** 29. Карточка события с бейджем, подписью, временем и изменением значения. */
+@Composable
+internal fun TMobileHistoryEventCard(
+    badge: TMobileEventBadgeStyle,
+    title: String,
+    subtitle: String,
+    timeText: String,
+    deltaText: String,
+    deltaColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth().clip(AppTheme.shapes.alertCardShape)
+            .background(AppTheme.colorScheme.surface)
+            .padding(horizontal = AppTheme.dimensions.spacingLarge, vertical = AppTheme.dimensions.spacingMedium),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier.size(36.dp).clip(AppTheme.shapes.pillShape).background(badge.background),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(badge.glyph, style = AppTheme.typography.buttonPrimary, color = badge.foreground)
+        }
+        Spacer(Modifier.width(AppTheme.dimensions.spacingMedium))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = AppTheme.typography.dayRowDate, color = AppTheme.colorScheme.onSurface)
+            if (subtitle.isNotBlank()) {
+                Spacer(Modifier.height(AppTheme.dimensions.spacingTiny))
+                Text(
+                    subtitle,
+                    style = AppTheme.typography.dayRowBreakdown,
+                    color = AppTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Spacer(Modifier.width(AppTheme.dimensions.spacingSmall))
+        Column(horizontalAlignment = Alignment.End) {
+            if (timeText.isNotBlank()) {
+                Text(timeText, style = AppTheme.typography.warningSubtitle, color = AppTheme.colorScheme.onSurfaceVariant)
+            }
+            if (deltaText.isNotBlank()) {
+                Spacer(Modifier.height(AppTheme.dimensions.spacingTiny))
+                Text(deltaText, style = AppTheme.typography.warningTitle, color = deltaColor)
+            }
+        }
+    }
 }
 
 /** 30. Карточка пустого состояния с пояснением и основным действием. */

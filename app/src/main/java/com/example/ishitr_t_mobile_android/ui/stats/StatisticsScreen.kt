@@ -63,6 +63,7 @@ fun StatisticsScreen(
     initialMetric: StatsMetricType = StatsMetricType.GIGABYTES,
     onRoleChange: (UserRole) -> Unit = {},
     onBackClick: () -> Unit = {},
+    onNavigateToHistory: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: StatisticsViewModel = koinViewModel { parametersOf(userRole) }
 ) {
@@ -85,6 +86,7 @@ fun StatisticsScreen(
                     onRoleChange(event.role)
                 }
                 StatisticsUiEvent.OnBackClick -> onBackClick()
+                StatisticsUiEvent.OnHistoryClick -> onNavigateToHistory()
                 else -> viewModel.onEvent(event)
             }
         },
