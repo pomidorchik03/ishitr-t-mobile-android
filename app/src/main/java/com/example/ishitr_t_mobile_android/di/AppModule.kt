@@ -16,7 +16,7 @@ import com.example.ishitr_t_mobile_android.ui.main.MainViewModel
 import com.example.ishitr_t_mobile_android.ui.navig.AppStartupViewModel
 import com.example.ishitr_t_mobile_android.ui.onboarding.OnboardingViewModel
 import com.example.ishitr_t_mobile_android.ui.stats.StatisticsViewModel
-import com.example.ishitr_t_mobile_android.ui.theme.UserRole
+import com.example.ishitr_t_mobile_android.ui.stats.StatsMetricType
 import com.example.ishitr_t_mobile_android.ui.verification.VerificationViewModel
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModel
@@ -57,11 +57,8 @@ val appModule = module {
     viewModel { FamilyGroupViewModel(groupRepository = get()) }
     viewModel { (groupId: Int) -> AddMemberViewModel(groupId, get()) }
     viewModel { (groupId: Int, memberId: Int) -> MemberDetailsViewModel(groupId, memberId, get(), get()) }
-    viewModel { (role: UserRole) ->
-        StatisticsViewModel(
-            initialRole = role,
-            statsRepository = get<StatsRepository>()
-        )
+    viewModel { (initialMetric: StatsMetricType) ->
+        StatisticsViewModel(statsRepository = get(), groupRepository = get(), initialMetric = initialMetric)
     }
     viewModel { HistoryViewModel(statsRepository = get(), groupRepository = get()) }
 }

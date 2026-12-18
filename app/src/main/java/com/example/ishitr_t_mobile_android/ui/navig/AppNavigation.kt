@@ -51,7 +51,6 @@ import com.example.ishitr_t_mobile_android.ui.stats.StatsMetricType
 import com.example.ishitr_t_mobile_android.ui.theme.AppTheme
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileBrandLogo
 import com.example.ishitr_t_mobile_android.ui.theme.TMobilePrimaryButton
-import com.example.ishitr_t_mobile_android.ui.theme.UserRole
 import com.example.ishitr_t_mobile_android.ui.verification.VerificationScreen
 import org.koin.androidx.compose.koinViewModel
 
@@ -64,7 +63,6 @@ fun AppNavigation() {
     val startupViewModel: AppStartupViewModel = koinViewModel()
     val startupAuthState by startupViewModel.authState.collectAsStateWithLifecycle()
     val userSession by startupViewModel.userSession.collectAsStateWithLifecycle()
-    val currentRole = userSession?.activeRole ?: UserRole.OWNER
 
     when (val state = startupAuthState) {
         StartupAuthState.Loading -> {
@@ -279,7 +277,6 @@ fun AppNavigation() {
                             ?: StatsMetricType.GIGABYTES
 
                         StatisticsScreen(
-                            userRole = currentRole,
                             initialMetric = initialMetric,
                             onBackClick = {
                                 navController.safePopBackStack()

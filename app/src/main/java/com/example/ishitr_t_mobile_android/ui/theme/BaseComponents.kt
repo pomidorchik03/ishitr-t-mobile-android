@@ -792,6 +792,7 @@ fun TMobileDropdownPill(
     height: Dp = AppTheme.dimensions.switcherHeight,
     containerColor: Color = AppTheme.colorScheme.surface,
     contentColor: Color = AppTheme.colorScheme.onSurface,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     Row(
@@ -799,7 +800,7 @@ fun TMobileDropdownPill(
             .height(height)
             .clip(AppTheme.shapes.pillShape)
             .background(containerColor)
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically

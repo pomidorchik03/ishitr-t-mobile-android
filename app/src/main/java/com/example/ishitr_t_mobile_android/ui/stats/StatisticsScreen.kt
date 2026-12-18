@@ -1,9 +1,6 @@
 package com.example.ishitr_t_mobile_android.ui.stats
 
 import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,32 +9,26 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ishitr_t_mobile_android.ui.main.toComposeColor
@@ -54,37 +45,40 @@ import com.example.ishitr_t_mobile_android.ui.theme.TMobileSegmentedPillToggle
 import com.example.ishitr_t_mobile_android.ui.theme.UserRole
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.IntOffset
 import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
 fun StatisticsScreen(
-    userRole: UserRole = UserRole.OWNER,
     initialMetric: StatsMetricType = StatsMetricType.GIGABYTES,
-    onRoleChange: (UserRole) -> Unit = {},
     onBackClick: () -> Unit = {},
     onNavigateToHistory: () -> Unit = {},
     modifier: Modifier = Modifier,
-    viewModel: StatisticsViewModel = koinViewModel { parametersOf(userRole) }
+    viewModel: StatisticsViewModel = koinViewModel { parametersOf(initialMetric) }
 ) {
-    LaunchedEffect(userRole) {
-        viewModel.setRole(userRole)
-    }
-
-    LaunchedEffect(initialMetric) {
-        viewModel.setInitialMetric(initialMetric)
-    }
-
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     StatisticsScreenContent(
         state = uiState,
         onEvent = { event ->
             when (event) {
-                is StatisticsUiEvent.OnRoleChanged -> {
-                    viewModel.onEvent(event)
-                    onRoleChange(event.role)
-                }
                 StatisticsUiEvent.OnBackClick -> onBackClick()
                 StatisticsUiEvent.OnHistoryClick -> onNavigateToHistory()
                 else -> viewModel.onEvent(event)
@@ -102,7 +96,7 @@ fun StatisticsScreenContent(
 ) {
     val metricOptions = StatsMetricType.entries
     val periodOptions = StatsPeriod.entries
-    val dataset = state.currentDataset
+    val dataset = state.dataset
 
     Scaffold(
         modifier = modifier,
@@ -129,10 +123,10 @@ fun StatisticsScreenContent(
                 horizontalArrangement = Arrangement.spacedBy(AppTheme.dimensions.cardSpacing),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TMobileDropdownPill(
-                    text = state.selectedMonth,
+                StatisticsPeriodDropdown(
+                    state = state,
                     modifier = Modifier.weight(0.44f),
-                    onClick = { onEvent(StatisticsUiEvent.OnMonthFilterClick) }
+                    onSelect = { onEvent(StatisticsUiEvent.OnBillingPeriodSelected(it)) }
                 )
 
                 TMobileSegmentedPillToggle(
@@ -152,6 +146,11 @@ fun StatisticsScreenContent(
                     style = AppTheme.typography.warningSubtitle,
                     color = AppTheme.colorScheme.error
                 )
+                if (state.groupId != null) {
+                    TextButton(onClick = { onEvent(StatisticsUiEvent.OnRefresh) }) {
+                        Text("Повторить")
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(AppTheme.dimensions.cardSpacing))
@@ -222,12 +221,14 @@ fun StatisticsScreenContent(
 
             Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingLarge))
 
-            TMobileAlertBanner(
-                title = dataset.forecastTitle,
-                subtitle = dataset.forecastSubtitle,
-                leadingEmoji = "⚡",
-                onClick = { onEvent(StatisticsUiEvent.OnForecastClick) }
-            )
+            if (!dataset.forecastTitle.isNullOrBlank() && !dataset.forecastSubtitle.isNullOrBlank()) {
+                TMobileAlertBanner(
+                    title = dataset.forecastTitle,
+                    subtitle = dataset.forecastSubtitle,
+                    leadingEmoji = "⚡",
+                    onClick = { onEvent(StatisticsUiEvent.OnForecastClick) }
+                )
+            }
 
             Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingExtraLarge))
 
@@ -253,6 +254,62 @@ fun StatisticsScreenContent(
                 height = AppTheme.dimensions.historyButtonHeight,
                 onClick = { onEvent(StatisticsUiEvent.OnHistoryClick) }
             )
+        }
+    }
+}
+
+@Composable
+private fun StatisticsPeriodDropdown(
+    state: StatisticsUiState,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember(state.groupId, state.selectedPeriod) { mutableStateOf(false) }
+    val selected = state.periodOptions.find { it.id == state.selectedPeriodId }
+    val grouped = remember(state.periodOptions) { state.periodOptions.groupBy { it.year } }
+
+    Box(modifier = modifier) {
+        TMobileDropdownPill(
+            text = selected?.selectedLabel ?: "Текущий период",
+            modifier = Modifier.fillMaxWidth(),
+            enabled = grouped.isNotEmpty(),
+            onClick = { expanded = true }
+        )
+        DropdownMenu(
+            expanded = expanded && grouped.isNotEmpty(),
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.heightIn(max = 360.dp),
+            containerColor = AppTheme.colorScheme.surface
+        ) {
+            grouped.entries.forEachIndexed { index, (year, options) ->
+                if (state.selectedPeriod != StatsPeriod.YEAR) {
+                    Text(
+                        text = year.toString(),
+                        style = AppTheme.typography.cardOverline,
+                        color = AppTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .semantics { heading() }
+                            .padding(start = 16.dp, end = 16.dp, top = if (index == 0) 4.dp else 16.dp, bottom = 4.dp)
+                    )
+                }
+                options.forEach { option ->
+                    val isSelected = option.id == selected?.id
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = option.label,
+                                style = AppTheme.typography.memberSubtitle,
+                                color = if (isSelected) AppTheme.colorScheme.primary else AppTheme.colorScheme.onSurface
+                            )
+                        },
+                        modifier = Modifier.semantics { this.selected = isSelected },
+                        onClick = {
+                            expanded = false
+                            onSelect(option.id)
+                        }
+                    )
+                }
+            }
         }
     }
 }

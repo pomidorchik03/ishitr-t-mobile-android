@@ -3,21 +3,39 @@ package com.example.ishitr_t_mobile_android.ui.stats
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.ishitr_t_mobile_android.data.model.BillingPeriod
+import com.example.ishitr_t_mobile_android.data.model.GroupForecast
+import com.example.ishitr_t_mobile_android.data.model.GroupStatistics
+import com.example.ishitr_t_mobile_android.data.model.ResourceType
 import com.example.ishitr_t_mobile_android.data.network.NetworkResult
+import com.example.ishitr_t_mobile_android.data.repository.GroupRepository
 import com.example.ishitr_t_mobile_android.data.repository.StatsRepository
+import com.example.ishitr_t_mobile_android.ui.common.formatTrafficAmount
 import com.example.ishitr_t_mobile_android.ui.main.MemberAvatarColor
+import com.example.ishitr_t_mobile_android.ui.main.formatRussianDate
 import com.example.ishitr_t_mobile_android.ui.theme.UserRole
-import java.util.Locale
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+import kotlin.math.roundToInt
 
 enum class StatsMetricType(val label: String, val unitSuffix: String) {
     GIGABYTES(label = "ГБ", unitSuffix = "ГБ"),
-    MINUTES(label = "Минуты", unitSuffix = "МИН")
+    MINUTES(label = "Минуты", unitSuffix = "МИН");
+
+    fun toResourceType(): ResourceType = when (this) {
+        GIGABYTES -> ResourceType.TRAFFIC
+        MINUTES -> ResourceType.MINUTES
+    }
 }
 
 enum class StatsPeriod(val label: String) {
@@ -50,15 +68,6 @@ data class DayHistoryUiModel(
 )
 
 @Immutable
-data class MetricStatsDataset(
-    val shares: List<MemberConsumptionShareUiModel>,
-    val periodBars: List<PeriodBarUiModel> = emptyList(),
-    val forecastTitle: String,
-    val forecastSubtitle: String,
-    val recentDays: List<DayHistoryUiModel>
-)
-
-@Immutable
 data class PeriodBarUiModel(
     val id: String,
     val label: String,
@@ -67,202 +76,31 @@ data class PeriodBarUiModel(
 )
 
 @Immutable
+data class MetricStatsDataset(
+    val shares: List<MemberConsumptionShareUiModel> = emptyList(),
+    val periodBars: List<PeriodBarUiModel> = emptyList(),
+    val forecastTitle: String? = null,
+    val forecastSubtitle: String? = null,
+    val recentDays: List<DayHistoryUiModel> = emptyList(),
+    val isArchived: Boolean = false
+)
+
+@Immutable
 data class StatisticsUiState(
-    val userRole: UserRole = UserRole.OWNER,
-    val selectedMonth: String = "Сентябрь",
-    val availableMonths: List<String> = listOf("Август", "Сентябрь", "Октябрь"),
+    val groupId: Int? = null,
+    val currentUserId: Int? = null,
+    val userRole: UserRole = UserRole.CLIENT,
+    val availablePeriods: List<BillingPeriod> = emptyList(),
+    val selectedPeriodId: Int? = null,
+    val periodOptions: List<StatisticsPeriodOption> = emptyList(),
     val selectedMetric: StatsMetricType = StatsMetricType.GIGABYTES,
     val selectedPeriod: StatsPeriod = StatsPeriod.MONTH,
     val selectedChartMode: StatsChartMode = StatsChartMode.DONUT,
     val recentDaysHeader: String = "ПОСЛЕДНИЕ ДНИ",
-    val remoteDataset: MetricStatsDataset? = null,
-    val isLoading: Boolean = false,
+    val dataset: MetricStatsDataset = MetricStatsDataset(),
+    val isLoading: Boolean = true,
     val errorMessage: String? = null,
-    val selectedBarId: String = "p3",
-
-    val ownerGbDataset: MetricStatsDataset = MetricStatsDataset(
-        shares = listOf(
-            MemberConsumptionShareUiModel(
-                id = "mom",
-                name = "Мама",
-                percentage = 33,
-                fraction = 0.33f,
-                formattedValue = "9.9 ГБ",
-                averageDailyText = "ср. 0.45 ГБ/день",
-                memberColor = MemberAvatarColor.RED
-            ),
-            MemberConsumptionShareUiModel(
-                id = "dad",
-                name = "Папа",
-                percentage = 26,
-                fraction = 0.26f,
-                formattedValue = "7.8 ГБ",
-                averageDailyText = "ср. 0.35 ГБ/день",
-                memberColor = MemberAvatarColor.GREEN
-            ),
-            MemberConsumptionShareUiModel(
-                id = "child_1",
-                name = "Ребёнок 1",
-                percentage = 24,
-                fraction = 0.24f,
-                formattedValue = "7.2 ГБ",
-                averageDailyText = "ср. 0.32 ГБ/день",
-                memberColor = MemberAvatarColor.BLUE
-            ),
-            MemberConsumptionShareUiModel(
-                id = "child_2",
-                name = "Ребёнок 2",
-                percentage = 17,
-                fraction = 0.17f,
-                formattedValue = "5.1 ГБ",
-                averageDailyText = "ср. 0.23 ГБ/день",
-                memberColor = MemberAvatarColor.ORANGE
-            )
-        ),
-        forecastTitle = "Прогноз исчерпания",
-        forecastSubtitle = "При текущем темпе пакет закончится 25 октября",
-        recentDays = listOf(
-            DayHistoryUiModel(
-                dateText = "5 октября",
-                totalText = "3.9 ГБ",
-                breakdownText = "Мама 2.1 ГБ · Папа 1.8 ГБ"
-            ),
-            DayHistoryUiModel(
-                dateText = "4 октября",
-                totalText = "2.8 ГБ",
-                breakdownText = "Папа 1.4 ГБ · Ребёнок 1 0.9 ГБ · Мама 0.5 ГБ"
-            )
-        )
-    ),
-
-    val ownerMinutesDataset: MetricStatsDataset = MetricStatsDataset(
-        shares = listOf(
-            MemberConsumptionShareUiModel(
-                id = "mom",
-                name = "Мама",
-                percentage = 40,
-                fraction = 0.40f,
-                formattedValue = "98 мин",
-                averageDailyText = "ср. 8 мин/день",
-                memberColor = MemberAvatarColor.RED
-            ),
-            MemberConsumptionShareUiModel(
-                id = "dad",
-                name = "Папа",
-                percentage = 30,
-                fraction = 0.30f,
-                formattedValue = "74 мин",
-                averageDailyText = "ср. 6 мин/день",
-                memberColor = MemberAvatarColor.GREEN
-            ),
-            MemberConsumptionShareUiModel(
-                id = "child_1",
-                name = "Ребёнок 1",
-                percentage = 18,
-                fraction = 0.18f,
-                formattedValue = "44 мин",
-                averageDailyText = "ср. 4 мин/день",
-                memberColor = MemberAvatarColor.BLUE
-            ),
-            MemberConsumptionShareUiModel(
-                id = "child_2",
-                name = "Ребёнок 2",
-                percentage = 12,
-                fraction = 0.12f,
-                formattedValue = "29 мин",
-                averageDailyText = "ср. 2.5 мин/день",
-                memberColor = MemberAvatarColor.ORANGE
-            )
-        ),
-        forecastTitle = "Прогноз исчерпания",
-        forecastSubtitle = "При текущем темпе пакет закончится 25 октября",
-        recentDays = listOf(
-            DayHistoryUiModel(
-                dateText = "5 октября",
-                totalText = "97 МИН",
-                breakdownText = "Мама 60 МИН · Папа 37 МИН"
-            ),
-            DayHistoryUiModel(
-                dateText = "4 октября",
-                totalText = "77 МИН",
-                breakdownText = "Ребёнок 1 25 МИН · Мама 52 МИН"
-            )
-        )
-    ),
-
-    val clientGbDataset: MetricStatsDataset = MetricStatsDataset(
-        shares = listOf(
-            MemberConsumptionShareUiModel(
-                id = "self_used",
-                name = "Потрачено мной",
-                percentage = 82,
-                fraction = 0.82f,
-                formattedValue = "8.2 ГБ из 10 ГБ",
-                averageDailyText = "моё среднее: 0.35 ГБ/день",
-                memberColor = MemberAvatarColor.GREEN
-            ),
-            MemberConsumptionShareUiModel(
-                id = "self_left",
-                name = "Мой остаток лимита",
-                percentage = 18,
-                fraction = 0.18f,
-                formattedValue = "1.8 ГБ доступно",
-                averageDailyText = "статус: не заблокирован",
-                memberColor = MemberAvatarColor.GREY
-            )
-        ),
-        forecastTitle = "Мой прогноз исчерпания",
-        forecastSubtitle = "Свой прогноз: при среднем расходе 0.35 ГБ/день лимит закончится 22 октября",
-        recentDays = listOf(
-            DayHistoryUiModel(
-                dateText = "5 октября",
-                totalText = "1.8 ГБ",
-                breakdownText = "Только моё потребление за день"
-            ),
-            DayHistoryUiModel(
-                dateText = "4 октября",
-                totalText = "1.4 ГБ",
-                breakdownText = "Только моё потребление за день"
-            )
-        )
-    ),
-
-    val clientMinutesDataset: MetricStatsDataset = MetricStatsDataset(
-        shares = listOf(
-            MemberConsumptionShareUiModel(
-                id = "self_used",
-                name = "Потрачено мной",
-                percentage = 37,
-                fraction = 0.37f,
-                formattedValue = "74 мин из 200 мин",
-                averageDailyText = "моё среднее: 6 мин/день",
-                memberColor = MemberAvatarColor.GREEN
-            ),
-            MemberConsumptionShareUiModel(
-                id = "self_left",
-                name = "Мой остаток лимита",
-                percentage = 63,
-                fraction = 0.63f,
-                formattedValue = "126 мин доступно",
-                averageDailyText = "статус: не заблокирован",
-                memberColor = MemberAvatarColor.GREY
-            )
-        ),
-        forecastTitle = "Мой прогноз исчерпания",
-        forecastSubtitle = "Свой прогноз: при среднем расходе 6 мин/день лимита хватит до конца месяца",
-        recentDays = listOf(
-            DayHistoryUiModel(
-                dateText = "5 октября",
-                totalText = "45 МИН",
-                breakdownText = "Только мои звонки за день"
-            ),
-            DayHistoryUiModel(
-                dateText = "4 октября",
-                totalText = "30 МИН",
-                breakdownText = "Только мои звонки за день"
-            )
-        )
-    )
+    val selectedBarId: String = ""
 ) {
     val topBarTitle: String
         get() = if (userRole.isOwner) "Статистика семьи" else "Моя статистика"
@@ -270,37 +108,22 @@ data class StatisticsUiState(
     val historyButtonText: String
         get() = if (userRole.isOwner) "История потреблений" else "История моих лимитов"
 
-    val currentDataset: MetricStatsDataset
-        get() = remoteDataset ?: when {
-            userRole.isOwner && selectedMetric == StatsMetricType.GIGABYTES -> ownerGbDataset
-            userRole.isOwner && selectedMetric == StatsMetricType.MINUTES -> ownerMinutesDataset
-            !userRole.isOwner && selectedMetric == StatsMetricType.GIGABYTES -> clientGbDataset
-            else -> clientMinutesDataset
-        }
-
     val activePeriodBars: List<PeriodBarUiModel>
-        get() = currentDataset.periodBars.ifEmpty {
-            defaultPeriodBars(
-                period = selectedPeriod,
-                metric = selectedMetric,
-                baseShares = currentDataset.shares
-            )
-        }
+        get() = dataset.periodBars
 
     val activeShares: List<MemberConsumptionShareUiModel>
-        get() = if (selectedChartMode == StatsChartMode.BAR) {
+        get() = if (selectedChartMode == StatsChartMode.BAR && activePeriodBars.isNotEmpty()) {
             activePeriodBars.find { it.id == selectedBarId }?.shares
-                ?: activePeriodBars.firstOrNull()?.shares
-                ?: currentDataset.shares
+                ?: activePeriodBars.last().shares
         } else {
-            currentDataset.shares
+            dataset.shares
         }
 }
 
 sealed interface StatisticsUiEvent {
-    data class OnRoleChanged(val role: UserRole) : StatisticsUiEvent
     data object OnBackClick : StatisticsUiEvent
-    data object OnMonthFilterClick : StatisticsUiEvent
+    data object OnRefresh : StatisticsUiEvent
+    data class OnBillingPeriodSelected(val periodId: Int) : StatisticsUiEvent
     data class OnMetricSelected(val metric: StatsMetricType) : StatisticsUiEvent
     data class OnPeriodSelected(val period: StatsPeriod) : StatisticsUiEvent
     data class OnChartModeSelected(val mode: StatsChartMode) : StatisticsUiEvent
@@ -310,165 +133,438 @@ sealed interface StatisticsUiEvent {
 }
 
 class StatisticsViewModel(
-    initialRole: UserRole = UserRole.OWNER,
-    private val statsRepository: StatsRepository
+    private val statsRepository: StatsRepository,
+    private val groupRepository: GroupRepository,
+    initialMetric: StatsMetricType = StatsMetricType.GIGABYTES,
+    private val today: () -> LocalDate = { LocalDate.now() }
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(StatisticsUiState(userRole = initialRole))
+    private val _uiState = MutableStateFlow(StatisticsUiState(selectedMetric = initialMetric))
     val uiState: StateFlow<StatisticsUiState> = _uiState.asStateFlow()
 
     private var loadJob: Job? = null
+    private var periodsLoaded = false
 
     init {
-        loadStats()
-    }
-
-    fun setInitialMetric(metric: StatsMetricType) {
-        if (_uiState.value.selectedMetric == metric) return
-        _uiState.update { it.copy(selectedMetric = metric) }
-        loadStats()
-    }
-
-    fun setRole(role: UserRole) {
-        val roleChanged = _uiState.value.userRole != role
-        _uiState.update { it.copy(userRole = role) }
-        if (roleChanged) {
-            loadStats()
+        viewModelScope.launch {
+            groupRepository.state.collect { current ->
+                val previous = _uiState.value
+                val groupId = current.group?.groupId
+                val accessChanged = previous.groupId != groupId || previous.currentUserId != current.userId ||
+                    previous.userRole != current.role
+                if (accessChanged) {
+                    loadJob?.cancel()
+                    periodsLoaded = false
+                }
+                val local = if (accessChanged) StatisticsUiState(
+                    selectedMetric = previous.selectedMetric,
+                    selectedPeriod = previous.selectedPeriod,
+                    selectedChartMode = previous.selectedChartMode
+                ) else previous
+                _uiState.value = local.copy(
+                    groupId = groupId,
+                    currentUserId = current.userId,
+                    userRole = current.role,
+                    isLoading = if (groupId == null) current.isLoading else local.isLoading,
+                    errorMessage = if (groupId != null) local.errorMessage else current.error?.userMessage
+                        ?: "Активная семейная группа не найдена".takeUnless { current.isLoading }
+                )
+                if (groupId != null && accessChanged) loadStats()
+            }
         }
     }
 
     fun onEvent(event: StatisticsUiEvent) {
         when (event) {
-            is StatisticsUiEvent.OnRoleChanged -> {
-                _uiState.update { it.copy(userRole = event.role) }
-                loadStats()
+            StatisticsUiEvent.OnBackClick,
+            StatisticsUiEvent.OnForecastClick,
+            StatisticsUiEvent.OnHistoryClick -> Unit
+
+            StatisticsUiEvent.OnRefresh -> loadStats(refreshPeriods = true)
+
+            is StatisticsUiEvent.OnBillingPeriodSelected -> {
+                val state = _uiState.value
+                if (state.selectedPeriodId == event.periodId ||
+                    state.periodOptions.none { it.id == event.periodId }
+                ) return
+                loadStats { it.copy(selectedPeriodId = event.periodId) }
             }
-            StatisticsUiEvent.OnBackClick -> Unit
-            StatisticsUiEvent.OnMonthFilterClick -> {
-                _uiState.update { current ->
-                    val nextIndex = (current.availableMonths.indexOf(current.selectedMonth) + 1) %
-                            current.availableMonths.size
-                    current.copy(selectedMonth = current.availableMonths[nextIndex])
-                }
-                loadStats()
-            }
+
             is StatisticsUiEvent.OnMetricSelected -> {
-                _uiState.update { it.copy(selectedMetric = event.metric) }
-                loadStats()
+                if (_uiState.value.selectedMetric == event.metric) return
+                loadStats { it.copy(selectedMetric = event.metric) }
             }
+
             is StatisticsUiEvent.OnPeriodSelected -> {
-                _uiState.update {
-                    it.copy(
-                        selectedPeriod = event.period,
-                        selectedBarId = "p3"
-                    )
-                }
-                loadStats()
+                if (_uiState.value.selectedPeriod == event.period) return
+                loadStats { it.copy(selectedPeriod = event.period) }
             }
+
             is StatisticsUiEvent.OnChartModeSelected -> {
                 _uiState.update { it.copy(selectedChartMode = event.mode) }
             }
+
             is StatisticsUiEvent.OnBarSelected -> {
-                _uiState.update { it.copy(selectedBarId = event.barId) }
+                _uiState.update { state ->
+                    if (state.activePeriodBars.any { it.id == event.barId }) state.copy(selectedBarId = event.barId) else state
+                }
             }
-            StatisticsUiEvent.OnForecastClick -> Unit
-            StatisticsUiEvent.OnHistoryClick -> Unit
         }
     }
 
-    fun loadStats() {
+    fun loadStats() = loadStats(refreshPeriods = false)
+
+    private fun loadStats(
+        refreshPeriods: Boolean = false,
+        selection: (StatisticsUiState) -> StatisticsUiState = { it }
+    ) {
+        val groupId = _uiState.value.groupId
         loadJob?.cancel()
-        val current = _uiState.value
-        loadJob = viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            when (
-                val result = statsRepository.loadDataset(
-                    userRole = current.userRole,
-                    metric = current.selectedMetric,
-                    period = current.selectedPeriod,
-                    month = current.selectedMonth
-                )
-            ) {
+        _uiState.update {
+            val updated = selection(it)
+            val currentDate = today()
+            val options = buildPeriodOptions(updated.availablePeriods, updated.selectedPeriod, currentDate)
+            updated.copy(
+                selectedPeriodId = resolvePeriodId(updated, options, currentDate),
+                periodOptions = options,
+                dataset = MetricStatsDataset(),
+                selectedBarId = "",
+                isLoading = groupId != null || it.isLoading,
+                errorMessage = it.errorMessage.takeIf { groupId == null }
+            )
+        }
+        if (groupId == null) return
+        if (refreshPeriods) periodsLoaded = false
+        loadJob = viewModelScope.launch { fetchStats(groupId) }
+    }
+
+    private suspend fun fetchStats(groupId: Int) {
+        var archiveError: String? = null
+        if (!periodsLoaded) {
+            val result = statsRepository.getPeriods(groupId)
+            currentCoroutineContext().ensureActive()
+            when (result) {
                 is NetworkResult.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            remoteDataset = result.data,
-                            isLoading = false,
-                            errorMessage = null
+                    periodsLoaded = true
+                    val periods = result.data.distinctBy { it.periodId }
+                    _uiState.update { state ->
+                        val selected = periods.find { it.periodId == state.selectedPeriodId }
+                            ?: periods.firstOrNull { it.isCurrent } ?: periods.firstOrNull()
+                        val updated = state.copy(availablePeriods = periods, selectedPeriodId = selected?.periodId)
+                        val currentDate = today()
+                        val options = buildPeriodOptions(periods, state.selectedPeriod, currentDate)
+                        updated.copy(
+                            selectedPeriodId = resolvePeriodId(updated, options, currentDate),
+                            periodOptions = options
                         )
                     }
                 }
-                is NetworkResult.Error -> {
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = result.error.userMessage
-                        )
+                is NetworkResult.Error -> archiveError = "Не удалось загрузить архив периодов: ${result.error.userMessage}"
+            }
+        }
+
+        val state = _uiState.value
+        if (state.selectedPeriod == StatsPeriod.YEAR && archiveError != null) {
+            showError(archiveError)
+            return
+        }
+        val selectedPeriod = state.availablePeriods.find { it.periodId == state.selectedPeriodId }
+        val resourceType = state.selectedMetric.toResourceType()
+        // The forecast describes the selected billing period, not the rolling window.
+        val result = statsRepository.loadStatisticsBundle(
+            groupId = groupId,
+            periodId = state.selectedPeriodId,
+            resourceType = resourceType,
+            includeForecast = selectedPeriod?.isCurrent ?: true
+        )
+        currentCoroutineContext().ensureActive()
+        val bundle = when (result) {
+            is NetworkResult.Success -> result.data
+            is NetworkResult.Error -> {
+                showError(result.error.userMessage)
+                return
+            }
+        }
+        val selected = bundle.statistics
+        val periodRange = billingDates(selectedPeriod?.periodStart ?: selected.periodStart, selectedPeriod?.periodEnd ?: selected.periodEnd)
+        if (periodRange == null) {
+            showError("Не удалось определить даты расчётного периода")
+            return
+        }
+        val isArchived = selected.isArchived || selectedPeriod?.isActive == false
+        val anchor = periodAnchor(periodRange.endInclusive, isArchived, today())
+        val window = when (state.selectedPeriod) {
+            StatsPeriod.WEEK -> anchor.minusDays(6)..anchor
+            StatsPeriod.MONTH -> periodRange
+            StatsPeriod.YEAR -> anchor.minusYears(1).plusDays(1)..anchor
+        }
+
+        val sources = mutableListOf(selected to periodRange)
+        val needsArchive = state.selectedPeriod == StatsPeriod.YEAR ||
+            (state.selectedPeriod == StatsPeriod.WEEK && window.start < periodRange.start)
+        if (needsArchive) {
+            if (archiveError != null) {
+                showError(archiveError)
+                return
+            }
+            for (period in state.availablePeriods) {
+                if (period.periodId == selected.periodId || period.periodId == state.selectedPeriodId) continue
+                val dates = billingDates(period.periodStart, period.periodEnd)
+                if (dates == null) {
+                    showError("Не удалось определить даты архивного периода")
+                    return
+                }
+                if (dates.start > window.endInclusive || dates.endInclusive < window.start) continue
+                val archived = statsRepository.getStatistics(groupId, period.periodId, resourceType)
+                currentCoroutineContext().ensureActive()
+                when (archived) {
+                    is NetworkResult.Success -> sources += archived.data to dates
+                    is NetworkResult.Error -> {
+                        showError("Не удалось загрузить статистику архивного периода: ${archived.error.userMessage}")
+                        return
                     }
                 }
             }
         }
-    }
-}
 
-private fun defaultPeriodBars(
-    period: StatsPeriod,
-    metric: StatsMetricType,
-    baseShares: List<MemberConsumptionShareUiModel>
-): List<PeriodBarUiModel> {
-    val buckets = when (period) {
-        StatsPeriod.WEEK -> listOf(
-            "p1" to ("Пн" to 0.62f),
-            "p2" to ("Вт" to 0.78f),
-            "p3" to ("Ср" to 1.00f),
-            "p4" to ("Чт" to 0.54f),
-            "p5" to ("Пт" to 0.84f),
-            "p6" to ("Сб" to 0.70f),
-            "p7" to ("Вс" to 0.48f)
-        )
-        StatsPeriod.MONTH -> listOf(
-            "p1" to ("1-6" to 0.85f),
-            "p2" to ("7-13" to 0.74f),
-            "p3" to ("14-20" to 1.00f),
-            "p4" to ("21-27" to 0.65f),
-            "p5" to ("28-30" to 0.46f)
-        )
-        StatsPeriod.YEAR -> listOf(
-            "p1" to ("Янв" to 0.68f),
-            "p2" to ("Фев" to 0.76f),
-            "p3" to ("Мар" to 1.00f),
-            "p4" to ("Апр" to 0.82f),
-            "p5" to ("Май" to 0.59f)
-        )
+        val dataset = buildDataset(state, sources, window, isArchived, bundle.forecast)
+        currentCoroutineContext().ensureActive()
+        _uiState.update {
+            it.copy(
+                dataset = dataset,
+                selectedBarId = dataset.periodBars.lastOrNull { bar -> bar.totalRatio > 0f }?.id
+                    ?: dataset.periodBars.lastOrNull()?.id.orEmpty(),
+                isLoading = false,
+                errorMessage = null
+            )
+        }
     }
 
-    val stackOrder = listOf("mom", "child_2", "dad", "child_1")
-    val orderedBase = baseShares.sortedBy { share ->
-        val idx = stackOrder.indexOf(share.id)
-        if (idx >= 0) idx else Int.MAX_VALUE
+    private fun showError(message: String) {
+        _uiState.update { it.copy(isLoading = false, errorMessage = message) }
     }
 
-    return buckets.mapIndexed { bucketIdx, (id, labelAndRatio) ->
-        val (label, ratio) = labelAndRatio
-        val multiplier = 0.75f + (bucketIdx % 3) * 0.15f
-        val bucketShares = orderedBase.map { share ->
-            val scaledValue = when (metric) {
-                StatsMetricType.GIGABYTES -> {
-                    val raw = share.formattedValue.substringBefore(" ").toDoubleOrNull() ?: 5.0
-                    String.format(Locale.US, "%.1f ГБ", raw * ratio * multiplier)
+    private fun buildDataset(
+        state: StatisticsUiState,
+        sources: List<Pair<GroupStatistics, ClosedRange<LocalDate>>>,
+        window: ClosedRange<LocalDate>,
+        isArchived: Boolean,
+        forecast: GroupForecast?
+    ): MetricStatsDataset {
+        val metric = state.selectedMetric
+        val palette = listOf(MemberAvatarColor.RED, MemberAvatarColor.GREEN, MemberAvatarColor.BLUE, MemberAvatarColor.ORANGE)
+        val names = linkedMapOf<Int, String>()
+        val totals = mutableMapOf<Int, Double>()
+        val days = sortedMapOf<LocalDate, MutableMap<Int, Double>>()
+        for ((stats, dates) in sources) {
+            for (member in stats.members) {
+                if (!state.userRole.isOwner && member.userId != state.currentUserId) continue
+                names.putIfAbsent(member.userId, member.name)
+                var windowTotal = 0.0
+                for (entry in member.daily) {
+                    val date = parseDate(entry.date) ?: continue
+                    if (date !in window || date !in dates) continue
+                    val value = if (metric == StatsMetricType.GIGABYTES) entry.trafficGb else entry.minutes.toDouble()
+                    val day = days.getOrPut(date) { mutableMapOf() }
+                    day[member.userId] = (day[member.userId] ?: 0.0) + value
+                    windowTotal += value
                 }
-                StatsMetricType.MINUTES -> {
-                    val raw = share.formattedValue.substringBefore(" ").toIntOrNull() ?: 100
-                    "${(raw * ratio * multiplier).toInt().coerceAtLeast(1)} МИН"
+                // Only a full billing period can use the server's totals without including out-of-window usage.
+                val value = if (state.selectedPeriod == StatsPeriod.MONTH ||
+                    (state.selectedPeriod == StatsPeriod.YEAR && dates.start in window && dates.endInclusive in window)
+                ) {
+                    if (metric == StatsMetricType.GIGABYTES) member.totalTrafficGb else member.totalMinutes.toDouble()
+                } else windowTotal
+                totals[member.userId] = (totals[member.userId] ?: 0.0) + value
+            }
+        }
+
+        fun shares(values: Map<Int, Double>, includeForecast: Boolean = false): List<MemberConsumptionShareUiModel> {
+            val total = values.values.sum()
+            return names.entries.mapIndexed { index, (id, name) ->
+                val used = values[id] ?: 0.0
+                val fraction = if (total > 0.0) (used / total).toFloat().coerceIn(0f, 1f) else 0f
+                val avg = if (includeForecast) forecast?.members?.find { it.userId == id }?.avgDailyConsumption else null
+                MemberConsumptionShareUiModel(
+                    id = id.toString(),
+                    name = name,
+                    percentage = (fraction * 100f).roundToInt(),
+                    fraction = fraction,
+                    formattedValue = formatMetricValue(used, metric),
+                    averageDailyText = avg?.let { "ср. ${formatDailyAvg(it, metric)}" }.orEmpty(),
+                    memberColor = palette[index % palette.size]
+                )
+            }
+        }
+
+        val monthlyBucketDays = if (ChronoUnit.DAYS.between(window.start, window.endInclusive) < 7) 1L else 7L
+        fun bucketStart(date: LocalDate): LocalDate = when (state.selectedPeriod) {
+            StatsPeriod.WEEK -> date
+            StatsPeriod.MONTH -> window.start.plusDays(
+                ChronoUnit.DAYS.between(window.start, date) / monthlyBucketDays * monthlyBucketDays
+            )
+            StatsPeriod.YEAR -> date.withDayOfMonth(1)
+        }
+
+        val buckets = sortedMapOf<LocalDate, MutableMap<Int, Double>>()
+        when (state.selectedPeriod) {
+            StatsPeriod.WEEK, StatsPeriod.MONTH -> {
+                val step = if (state.selectedPeriod == StatsPeriod.WEEK) 1L else monthlyBucketDays
+                var date = window.start
+                while (date <= window.endInclusive) {
+                    buckets[date] = mutableMapOf()
+                    date = date.plusDays(step)
                 }
             }
-            share.copy(formattedValue = scaledValue)
+            StatsPeriod.YEAR -> {
+                var month = YearMonth.from(window.start)
+                val lastMonth = YearMonth.from(window.endInclusive)
+                while (month <= lastMonth) {
+                    buckets[month.atDay(1)] = mutableMapOf()
+                    month = month.plusMonths(1)
+                }
+            }
         }
-        PeriodBarUiModel(
-            id = id,
-            label = label,
-            totalRatio = ratio,
-            shares = bucketShares
-        )
+        days.forEach { (date, values) ->
+            val bucket = buckets.getOrPut(bucketStart(date)) { mutableMapOf() }
+            for ((id, value) in values) bucket[id] = (bucket[id] ?: 0.0) + value
+        }
+        val maxTotal = buckets.values.maxOfOrNull { it.values.sum() } ?: 0.0
+        val periodBars = buckets.map { (date, values) ->
+            PeriodBarUiModel(
+                id = date.toString(),
+                label = if (state.selectedPeriod == StatsPeriod.YEAR) "%02d".format(Locale.ROOT, date.monthValue)
+                    else "%02d.%02d".format(Locale.ROOT, date.dayOfMonth, date.monthValue),
+                totalRatio = if (maxTotal > 0.0) (values.values.sum() / maxTotal).toFloat() else 0f,
+                shares = shares(values).filter { it.fraction > 0f }
+            )
+        }
+
+        val recentDays = days.entries.reversed().asSequence().mapNotNull { (date, values) ->
+            val total = values.values.sum()
+            if (total <= 0.0) return@mapNotNull null
+            val breakdown = if (state.userRole.isOwner) {
+                names.entries.mapNotNull { (id, name) ->
+                    values[id]?.takeIf { it > 0.0 }?.let { "$name ${formatMetricValue(it, metric)}" }
+                }.joinToString(" · ")
+            } else "Только моё потребление за день"
+            DayHistoryUiModel(formatRussianDate(date.toString()), formatMetricValue(total, metric), breakdown)
+        }.take(10).toList()
+
+        val (forecastTitle, forecastSubtitle) = if (!isArchived || state.selectedPeriod == StatsPeriod.MONTH) {
+            buildForecastTexts(forecast, state.userRole, state.currentUserId, metric, isArchived)
+        } else null to null
+        return MetricStatsDataset(shares(totals, includeForecast = true), periodBars, forecastTitle, forecastSubtitle, recentDays, isArchived)
+    }
+
+    private fun buildForecastTexts(
+        forecast: GroupForecast?,
+        userRole: UserRole,
+        currentUserId: Int?,
+        metric: StatsMetricType,
+        isArchived: Boolean
+    ): Pair<String?, String?> {
+        if (isArchived) {
+            return "Архивный период" to "Период завершён, прогноз доступен только для активного периода"
+        }
+        if (forecast == null) return null to null
+
+        val title = if (userRole.isOwner) "Прогноз исчерпания" else "Мой прогноз исчерпания"
+        if (!userRole.isOwner) {
+            val selfForecast = forecast.members.find { it.userId == currentUserId }
+                ?: forecast.members.firstOrNull()
+            if (selfForecast != null) {
+                val dateText = selfForecast.predictedExhaustionDate.takeIf { it.isNotBlank() }?.let(::formatRussianDate)
+                val subtitle = when {
+                    dateText == null -> "Пока недостаточно данных для даты прогноза"
+                    selfForecast.isReliable -> "При расходе ${formatDailyAvg(selfForecast.avgDailyConsumption, metric)} лимит закончится $dateText"
+                    else -> "Пока недостаточно данных (< 3 дней). Расчётный период до $dateText"
+                }
+                return title to subtitle
+            }
+        }
+
+        val dateText = forecast.predictedExhaustionDate.takeIf { it.isNotBlank() }?.let(::formatRussianDate)
+        val subtitle = when {
+            dateText == null -> "Пока недостаточно данных для даты прогноза"
+            forecast.isReliable -> "При текущем темпе (${formatDailyAvg(forecast.avgDailyConsumption, metric)}) пакет закончится $dateText"
+            else -> "Пока недостаточно данных (< 3 дней). Пакет действует до $dateText"
+        }
+        return title to subtitle
     }
 }
+
+private fun parseDate(value: String): LocalDate? = runCatching { LocalDate.parse(value.substringBefore('T')) }.getOrNull()
+
+private fun billingDates(start: String, end: String): ClosedRange<LocalDate>? {
+    val first = parseDate(start) ?: return null
+    val last = parseDate(end) ?: return null
+    return (first..last).takeUnless { it.isEmpty() }
+}
+
+private fun formatMetricValue(value: Double, metric: StatsMetricType): String = when (metric) {
+    StatsMetricType.GIGABYTES -> "${formatTrafficAmount(value)} ГБ"
+    StatsMetricType.MINUTES -> "${value.roundToInt()} мин"
+}
+
+private fun formatDailyAvg(value: Double, metric: StatsMetricType): String = when (metric) {
+    StatsMetricType.GIGABYTES -> "${formatTrafficAmount(value)} ГБ/день"
+    StatsMetricType.MINUTES -> String.format(Locale.US, "%.1f мин/день", value)
+}
+
+@Immutable
+data class StatisticsPeriodOption(
+    val id: Int,
+    val year: Int,
+    val label: String,
+    val selectedLabel: String
+)
+
+private fun periodAnchor(end: LocalDate, isArchived: Boolean, today: LocalDate): LocalDate =
+    if (isArchived) end else minOf(today, end)
+
+private fun buildPeriodOptions(
+    periods: List<BillingPeriod>,
+    mode: StatsPeriod,
+    today: LocalDate
+): List<StatisticsPeriodOption> = periods.mapNotNull { period ->
+    val dates = billingDates(period.periodStart, period.periodEnd) ?: return@mapNotNull null
+    val anchor = periodAnchor(dates.endInclusive, !period.isActive, today)
+    val date = if (mode == StatsPeriod.MONTH) dates.start else anchor
+    val (label, selectedLabel) = when (mode) {
+        StatsPeriod.MONTH -> {
+            val month = date.month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, Locale.forLanguageTag("ru"))
+                .replaceFirstChar { it.uppercaseChar() }
+            month to "$month ${date.year}"
+        }
+        StatsPeriod.WEEK -> {
+            val start = anchor.minusDays(6)
+            val startLabel = if (start.year == anchor.year) start.format(shortPeriodDate)
+                else start.format(fullPeriodDate)
+            val range = "$startLabel–${anchor.format(shortPeriodDate)}"
+            range to range
+        }
+        StatsPeriod.YEAR -> date.year.toString().let { it to it }
+    }
+    date to StatisticsPeriodOption(period.periodId, date.year, label, selectedLabel)
+}.sortedByDescending { it.first }.map { it.second }.let { options ->
+    if (mode == StatsPeriod.YEAR) options.distinctBy { it.year } else options
+}
+
+private fun resolvePeriodId(
+    state: StatisticsUiState,
+    options: List<StatisticsPeriodOption>,
+    today: LocalDate
+): Int? {
+    if (state.selectedPeriod != StatsPeriod.YEAR || options.any { it.id == state.selectedPeriodId }) {
+        return state.selectedPeriodId
+    }
+    val selected = state.availablePeriods.find { it.periodId == state.selectedPeriodId }
+    val year = selected?.let { period ->
+        parseDate(period.periodEnd)?.let { periodAnchor(it, !period.isActive, today).year }
+    }
+    return options.firstOrNull { it.year == year }?.id ?: options.firstOrNull()?.id ?: state.selectedPeriodId
+}
+
+private val shortPeriodDate = java.time.format.DateTimeFormatter.ofPattern("dd.MM", Locale.ROOT)
+private val fullPeriodDate = java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.ROOT)

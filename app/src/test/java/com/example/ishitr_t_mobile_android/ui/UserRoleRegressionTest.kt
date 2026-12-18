@@ -6,9 +6,12 @@ import com.example.ishitr_t_mobile_android.data.model.GroupContext
 import com.example.ishitr_t_mobile_android.data.model.UserProfile
 import com.example.ishitr_t_mobile_android.data.model.UserSession
 import com.example.ishitr_t_mobile_android.data.network.api.StatsService
+import com.example.ishitr_t_mobile_android.data.network.dto.DailyUsageEntryDto
 import com.example.ishitr_t_mobile_android.data.network.dto.ForecastResponse
 import com.example.ishitr_t_mobile_android.data.network.dto.GroupDetailResponse
 import com.example.ishitr_t_mobile_android.data.network.dto.HistoryResponse
+import com.example.ishitr_t_mobile_android.data.network.dto.MemberUsageStatDto
+import com.example.ishitr_t_mobile_android.data.network.dto.PeriodInfoDto
 import com.example.ishitr_t_mobile_android.data.network.dto.PeriodListResponse
 import com.example.ishitr_t_mobile_android.data.network.dto.StatisticsResponse
 import com.example.ishitr_t_mobile_android.data.repository.GroupRepository
@@ -18,7 +21,12 @@ import com.example.ishitr_t_mobile_android.data.repository.StatsRepository
 import com.example.ishitr_t_mobile_android.ui.family.FamilyGroupViewModel
 import com.example.ishitr_t_mobile_android.ui.history.HistoryViewModel
 import com.example.ishitr_t_mobile_android.ui.main.MainViewModel
+import com.example.ishitr_t_mobile_android.ui.stats.StatisticsUiEvent
+import com.example.ishitr_t_mobile_android.ui.stats.StatisticsViewModel
+import com.example.ishitr_t_mobile_android.ui.stats.StatsMetricType
+import com.example.ishitr_t_mobile_android.ui.stats.StatsPeriod
 import com.example.ishitr_t_mobile_android.ui.theme.UserRole
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -33,6 +41,7 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import java.net.SocketTimeoutException
+import java.time.LocalDate
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class UserRoleRegressionTest {
@@ -108,6 +117,7 @@ class UserRoleRegressionTest {
         val main = MainViewModel(groupRepository).track().also { it.bindSession(sessionWithoutGroup) }
         val family = FamilyGroupViewModel(groupRepository).track()
         val history = HistoryViewModel(statsRepository, groupRepository).track()
+        val stats = StatisticsViewModel(statsRepository, groupRepository).track()
         val reopenedHistory = HistoryViewModel(statsRepository, groupRepository).track()
         runCurrent()
         assertEquals(1, groupCalls)
@@ -116,6 +126,7 @@ class UserRoleRegressionTest {
             assertEquals(role, main.uiState.value.userRole)
             assertEquals(role, family.uiState.value.userRole)
             assertEquals(role, history.uiState.value.userRole)
+            assertEquals(role, stats.uiState.value.userRole)
             assertEquals(role, reopenedHistory.uiState.value.userRole)
         }
         assertRoles(UserRole.OWNER)
@@ -136,6 +147,132 @@ class UserRoleRegressionTest {
         assertNull(main.uiState.value.familyGroup)
         assertNull(family.uiState.value.groupId)
         assertNull(history.uiState.value.groupName)
+        assertNull(stats.uiState.value.groupId)
+    }
+
+    @Test
+    fun stats_periodsUseCalendarWindowsAndBillingTotals() = runTest {
+        val service = PeriodStatsService()
+        groupRepository.startSession(group.ownerId)
+        val stats = StatisticsViewModel(StatsRepository(service), groupRepository, StatsMetricType.MINUTES) {
+            LocalDate.parse("2026-03-04")
+        }.track()
+        runCurrent()
+        assertEquals("100 мин", stats.uiState.value.dataset.shares.single().formattedValue)
+        assertEquals(listOf("01.03", "08.03", "15.03", "22.03", "29.03"), stats.uiState.value.activePeriodBars.map { it.label })
+
+        assertEquals(listOf(3, 2, 1, 0), stats.uiState.value.periodOptions.map { it.id })
+        assertEquals(listOf(2026, 2026, 2025, 2025), stats.uiState.value.periodOptions.map { it.year })
+        assertEquals(listOf("Март", "Февраль", "Март", "Февраль"), stats.uiState.value.periodOptions.map { it.label })
+
+        stats.onEvent(StatisticsUiEvent.OnPeriodSelected(StatsPeriod.WEEK))
+        runCurrent()
+        assertEquals("26.02–04.03", stats.uiState.value.periodOptions.first().label)
+        val week = stats.uiState.value.dataset
+        assertEquals("10 мин", week.shares.single().formattedValue)
+        assertEquals(listOf("26.02", "27.02", "28.02", "01.03", "02.03", "03.03", "04.03"), week.periodBars.map { it.label })
+        assertEquals(listOf("7 мин", "3 мин"), week.recentDays.map { it.totalText })
+        assertEquals("2026-03-04", stats.uiState.value.selectedBarId)
+        assertEquals(0f, week.periodBars.first().totalRatio)
+
+        service.calls.clear()
+        stats.onEvent(StatisticsUiEvent.OnPeriodSelected(StatsPeriod.YEAR))
+        runCurrent()
+        val year = stats.uiState.value.dataset
+        assertEquals(listOf("2026", "2025"), stats.uiState.value.periodOptions.map { it.label })
+        assertEquals(listOf(3, 2, 1), service.calls.map { it.first })
+        assertEquals(setOf("MINUTES"), service.calls.map { it.second }.toSet())
+        assertEquals("30 мин", year.shares.single().formattedValue)
+        assertEquals(listOf("2025-03-01", "2026-03-01"), listOf(year.periodBars.first().id, year.periodBars.last().id))
+        assertEquals(listOf("7 мин", "3 мин", "4 мин", "8 мин"), year.recentDays.map { it.totalText })
+        assertEquals("8 мин", year.periodBars.first().shares.single().formattedValue)
+
+        stats.onEvent(StatisticsUiEvent.OnBillingPeriodSelected(1))
+        assertEquals(1, stats.uiState.value.selectedPeriodId)
+        stats.onEvent(StatisticsUiEvent.OnBillingPeriodSelected(-1))
+        assertEquals(1, stats.uiState.value.selectedPeriodId)
+        stats.onEvent(StatisticsUiEvent.OnPeriodSelected(StatsPeriod.WEEK))
+        runCurrent()
+
+        stats.onEvent(StatisticsUiEvent.OnBillingPeriodSelected(2))
+        runCurrent()
+        assertEquals("2026-02-28", stats.uiState.value.activePeriodBars.last().id)
+        assertEquals(null, stats.uiState.value.dataset.forecastTitle)
+        assertEquals("3 мин", stats.uiState.value.dataset.shares.single().formattedValue)
+    }
+
+    @Test
+    fun stats_yearReportsArchiveErrorsAndCannotOverwriteNewSelection() = runTest {
+        val service = PeriodStatsService()
+        service.failPeriodList = true
+        groupRepository.startSession(group.ownerId)
+        val stats = StatisticsViewModel(StatsRepository(service), groupRepository, StatsMetricType.MINUTES) {
+            LocalDate.parse("2026-03-04")
+        }.track()
+        runCurrent()
+        assertEquals("100 мин", stats.uiState.value.dataset.shares.single().formattedValue)
+        stats.onEvent(StatisticsUiEvent.OnPeriodSelected(StatsPeriod.YEAR))
+        runCurrent()
+        assertEquals(true, stats.uiState.value.errorMessage?.contains("архив периодов"))
+        assertEquals(true, stats.uiState.value.dataset.shares.isEmpty())
+
+        service.failPeriodList = false
+        service.failArchive = true
+        stats.onEvent(StatisticsUiEvent.OnRefresh)
+        runCurrent()
+        assertEquals(true, stats.uiState.value.errorMessage?.contains("статистику архивного периода"))
+        assertEquals(false, stats.uiState.value.isLoading)
+
+        service.failArchive = false
+        val waiting = CompletableDeferred<Unit>()
+        service.archiveGate = waiting
+        stats.onEvent(StatisticsUiEvent.OnRefresh)
+        runCurrent()
+        assertEquals(true, stats.uiState.value.isLoading)
+        stats.onEvent(StatisticsUiEvent.OnPeriodSelected(StatsPeriod.MONTH))
+        waiting.complete(Unit)
+        runCurrent()
+        assertEquals(StatsPeriod.MONTH, stats.uiState.value.selectedPeriod)
+        assertEquals("100 мин", stats.uiState.value.dataset.shares.single().formattedValue)
+        assertNull(stats.uiState.value.errorMessage)
+    }
+
+    private class PeriodStatsService : StatsService by FakeStatsService {
+        val calls = mutableListOf<Pair<Int, String?>>()
+        var failPeriodList = false
+        var failArchive = false
+        var archiveGate: CompletableDeferred<Unit>? = null
+        private val periods = listOf(
+            PeriodInfoDto(3, "2026-03-01", "2026-03-31", "ACTIVE", true, 1, "Тест"),
+            PeriodInfoDto(2, "2026-02-01", "2026-02-28", "ARCHIVED", false, 1, "Тест"),
+            PeriodInfoDto(1, "2025-03-01", "2025-03-31", "ARCHIVED", false, 1, "Тест"),
+            PeriodInfoDto(0, "2025-02-01", "2025-02-28", "ARCHIVED", false, 1, "Тест")
+        )
+
+        override suspend fun getPeriods(groupId: Int): PeriodListResponse {
+            if (failPeriodList) throw SocketTimeoutException()
+            return PeriodListResponse(groupId, periods)
+        }
+
+        override suspend fun getStatistics(groupId: Int, periodId: Int?, resourceType: String?): StatisticsResponse {
+            val id = periodId ?: 3
+            calls += id to resourceType
+            if (id == 2) {
+                archiveGate?.await()
+                if (failArchive) throw SocketTimeoutException()
+            }
+            val period = periods.single { it.periodId == id }
+            val (total, daily) = when (id) {
+                3 -> 100 to listOf("2026-03-04" to 7, "2026-03-08" to 93)
+                2 -> 15 to listOf("2026-02-28" to 3, "2026-02-01" to 4)
+                1 -> 90 to listOf("2025-03-04" to 82, "2025-03-05" to 8)
+                else -> error("A non-overlapping period was requested")
+            }
+            return StatisticsResponse(groupId, id, period.periodStart, period.periodEnd, !period.isCurrent, listOf(
+                MemberUsageStatDto(1, "test-1", "Анна", totalMinutes = total,
+                    daily = daily.map { (date, minutes) -> DailyUsageEntryDto(date, minutes = minutes) })
+            ))
+        }
     }
 
     private object FakeStatsService : StatsService {
