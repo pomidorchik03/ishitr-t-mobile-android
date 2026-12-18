@@ -10,6 +10,7 @@ import com.example.ishitr_t_mobile_android.data.network.dto.DailyUsageEntryDto
 import com.example.ishitr_t_mobile_android.data.network.dto.ForecastResponse
 import com.example.ishitr_t_mobile_android.data.network.dto.GroupDetailResponse
 import com.example.ishitr_t_mobile_android.data.network.dto.HistoryResponse
+import com.example.ishitr_t_mobile_android.data.network.dto.MemberForecastDto
 import com.example.ishitr_t_mobile_android.data.network.dto.MemberUsageStatDto
 import com.example.ishitr_t_mobile_android.data.network.dto.PeriodInfoDto
 import com.example.ishitr_t_mobile_android.data.network.dto.PeriodListResponse
@@ -23,6 +24,7 @@ import com.example.ishitr_t_mobile_android.ui.history.HistoryViewModel
 import com.example.ishitr_t_mobile_android.ui.main.MainViewModel
 import com.example.ishitr_t_mobile_android.ui.stats.StatisticsUiEvent
 import com.example.ishitr_t_mobile_android.ui.stats.StatisticsViewModel
+import com.example.ishitr_t_mobile_android.ui.stats.StatsChartMode
 import com.example.ishitr_t_mobile_android.ui.stats.StatsMetricType
 import com.example.ishitr_t_mobile_android.ui.stats.StatsPeriod
 import com.example.ishitr_t_mobile_android.ui.theme.UserRole
@@ -151,6 +153,52 @@ class UserRoleRegressionTest {
     }
 
     @Test
+    fun stats_truncateTrafficLegendDailyBreakdownAndForecastButNotMinutes() = runTest {
+        val date = "2026-11-17"
+        val service = object : StatsService by FakeStatsService {
+            override suspend fun getStatistics(groupId: Int, periodId: Int?, resourceType: String?) =
+                StatisticsResponse(groupId, periodId ?: 1, "2026-11-01", "2026-11-30", members = listOf(
+                    MemberUsageStatDto(1, "test-1", "Мама", 12.39, 97,
+                        listOf(DailyUsageEntryDto(date, 1.99, 52)))
+                ))
+
+            override suspend fun getForecast(groupId: Int, resourceType: String?) =
+                ForecastResponse(groupId, resourceType ?: "TRAFFIC", 17.61, 2.39, "2026-11-25", true,
+                    "2026-11-30", listOf(MemberForecastDto(1, "test-1", "Мама", 1.99, "2026-11-25", true)))
+        }
+        groupRepository.startSession(group.ownerId)
+        val stats = StatisticsViewModel(StatsRepository(service), groupRepository).track()
+        runCurrent()
+
+        val dataset = stats.uiState.value.dataset
+        assertEquals("12.3 ГБ", dataset.shares.single().formattedValue)
+        assertEquals("ср. 1.9 ГБ/день", dataset.shares.single().averageDailyText)
+        assertEquals("1.9 ГБ", dataset.recentDays.single().totalText)
+        assertEquals("Мама 1.9 ГБ", dataset.recentDays.single().breakdownText)
+        assertEquals("При текущем темпе (2.3 ГБ/день) пакет закончится 25 ноября", dataset.forecastSubtitle)
+        stats.onEvent(StatisticsUiEvent.OnChartModeSelected(StatsChartMode.BAR))
+        assertEquals("1.9 ГБ", stats.uiState.value.activeShares.single().formattedValue)
+        assertEquals(1f, stats.uiState.value.activeShares.single().fraction)
+        assertEquals("15.11", stats.uiState.value.activePeriodBars.single { it.id == stats.uiState.value.selectedBarId }.label)
+
+        stats.onEvent(StatisticsUiEvent.OnMetricSelected(StatsMetricType.MINUTES))
+        runCurrent()
+        val minutes = stats.uiState.value.dataset
+        assertEquals("97 мин", minutes.shares.single().formattedValue)
+        assertEquals("ср. 2.0 мин/день", minutes.shares.single().averageDailyText)
+        assertEquals("52 мин", minutes.recentDays.single().totalText)
+        assertEquals("При текущем темпе (2.4 мин/день) пакет закончится 25 ноября", minutes.forecastSubtitle)
+
+        for (period in listOf(StatsPeriod.WEEK, StatsPeriod.YEAR)) {
+            stats.onEvent(StatisticsUiEvent.OnPeriodSelected(period))
+            runCurrent()
+            val periodDataset = stats.uiState.value.dataset
+            assertEquals(minutes.forecastTitle, periodDataset.forecastTitle)
+            assertEquals(minutes.forecastSubtitle, periodDataset.forecastSubtitle)
+        }
+    }
+
+    @Test
     fun stats_periodsUseCalendarWindowsAndBillingTotals() = runTest {
         val service = PeriodStatsService()
         groupRepository.startSession(group.ownerId)
@@ -180,6 +228,7 @@ class UserRoleRegressionTest {
         runCurrent()
         val year = stats.uiState.value.dataset
         assertEquals(listOf("2026", "2025"), stats.uiState.value.periodOptions.map { it.label })
+        assertEquals(true, stats.uiState.value.hasChartData)
         assertEquals(listOf(3, 2, 1), service.calls.map { it.first })
         assertEquals(setOf("MINUTES"), service.calls.map { it.second }.toSet())
         assertEquals("30 мин", year.shares.single().formattedValue)
@@ -193,9 +242,13 @@ class UserRoleRegressionTest {
         assertEquals(1, stats.uiState.value.selectedPeriodId)
         stats.onEvent(StatisticsUiEvent.OnPeriodSelected(StatsPeriod.WEEK))
         runCurrent()
+        assertEquals(false, stats.uiState.value.hasChartData)
+        stats.onEvent(StatisticsUiEvent.OnChartModeSelected(StatsChartMode.BAR))
+        assertEquals(false, stats.uiState.value.hasChartData)
 
         stats.onEvent(StatisticsUiEvent.OnBillingPeriodSelected(2))
         runCurrent()
+        assertEquals(true, stats.uiState.value.hasChartData)
         assertEquals("2026-02-28", stats.uiState.value.activePeriodBars.last().id)
         assertEquals(null, stats.uiState.value.dataset.forecastTitle)
         assertEquals("3 мин", stats.uiState.value.dataset.shares.single().formattedValue)

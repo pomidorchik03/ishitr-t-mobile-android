@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Scaffold
@@ -38,32 +39,19 @@ import com.example.ishitr_t_mobile_android.ui.theme.PeriodStackedBarItem
 import com.example.ishitr_t_mobile_android.ui.theme.StackedBarSegment
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileAlertBanner
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileBackTopBar
+import com.example.ishitr_t_mobile_android.ui.theme.TMobileChartLegend
+import com.example.ishitr_t_mobile_android.ui.theme.TMobileChartModeToggle
+import com.example.ishitr_t_mobile_android.ui.theme.TMobileDaySummaryCard
+import com.example.ishitr_t_mobile_android.ui.theme.TMobileDonutChart
+import com.example.ishitr_t_mobile_android.ui.theme.TMobileDonutSegment
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileDropdownPill
+import com.example.ishitr_t_mobile_android.ui.theme.TMobileLegendEntry
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileMenuRowCard
 import com.example.ishitr_t_mobile_android.ui.theme.TMobilePeriodStackedBarChart
 import com.example.ishitr_t_mobile_android.ui.theme.TMobileSegmentedPillToggle
 import com.example.ishitr_t_mobile_android.ui.theme.UserRole
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.IntOffset
-import kotlin.math.cos
-import kotlin.math.sin
 
 @Composable
 fun StatisticsScreen(
@@ -155,37 +143,55 @@ fun StatisticsScreenContent(
 
             Spacer(modifier = Modifier.height(AppTheme.dimensions.cardSpacing))
 
-            Crossfade(
-                targetState = Triple(
-                    state.selectedChartMode,
-                    state.activeShares,
-                    state.selectedBarId
-                ),
-                label = "ChartAreaCrossfade"
-            ) { (chartMode, activeShares, selectedBarId) ->
-                when (chartMode) {
-                    StatsChartMode.DONUT -> FamilyDonutChart(shares = activeShares)
-                    StatsChartMode.BAR -> {
-                        val barItems = state.activePeriodBars.map { bar ->
-                            PeriodStackedBarItem(
-                                id = bar.id,
-                                label = bar.label,
-                                totalRatio = bar.totalRatio,
-                                segments = bar.shares.map { share ->
-                                    StackedBarSegment(
-                                        color = share.memberColor.toComposeColor(),
-                                        fraction = share.fraction
-                                    )
+            if (state.isLoading && state.groupId != null) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(AppTheme.dimensions.chartAreaHeight),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = AppTheme.colorScheme.primary)
+                }
+            } else if (!state.isLoading && state.errorMessage == null && !state.hasChartData) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(AppTheme.dimensions.chartAreaHeight),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Нет данных за выбранный период",
+                        style = AppTheme.typography.memberSubtitle,
+                        color = AppTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else if (!state.isLoading && state.errorMessage == null) {
+                Crossfade(targetState = state.selectedChartMode, label = "ChartAreaCrossfade") { chartMode ->
+                    when (chartMode) {
+                        StatsChartMode.DONUT -> {
+                            val orderedShares = remember(dataset.shares) { dataset.shares.inDonutOrder() }
+                            TMobileDonutChart(segments = orderedShares.map { share ->
+                                TMobileDonutSegment(share.memberColor.toComposeColor(), share.fraction, "${share.percentage}%")
+                            })
+                        }
+                        StatsChartMode.BAR -> {
+                            val barItems = state.activePeriodBars.map { bar ->
+                                PeriodStackedBarItem(
+                                    id = bar.id,
+                                    label = bar.label,
+                                    totalRatio = bar.totalRatio,
+                                    segments = bar.shares.map { share ->
+                                        StackedBarSegment(
+                                            color = share.memberColor.toComposeColor(),
+                                            fraction = share.fraction
+                                        )
+                                    }
+                                )
+                            }
+                            TMobilePeriodStackedBarChart(
+                                bars = barItems,
+                                selectedBarId = state.selectedBarId,
+                                onBarClick = { barId ->
+                                    onEvent(StatisticsUiEvent.OnBarSelected(barId))
                                 }
                             )
                         }
-                        TMobilePeriodStackedBarChart(
-                            bars = barItems,
-                            selectedBarId = selectedBarId,
-                            onBarClick = { barId ->
-                                onEvent(StatisticsUiEvent.OnBarSelected(barId))
-                            }
-                        )
                     }
                 }
             }
@@ -207,17 +213,24 @@ fun StatisticsScreenContent(
                     modifier = Modifier.weight(1f)
                 )
 
-                ChartModeToggle(
-                    selectedMode = state.selectedChartMode,
-                    onModeSelected = { mode ->
-                        onEvent(StatisticsUiEvent.OnChartModeSelected(mode))
-                    }
+                TMobileChartModeToggle(
+                    isDonutSelected = state.selectedChartMode == StatsChartMode.DONUT,
+                    onDonutClick = { onEvent(StatisticsUiEvent.OnChartModeSelected(StatsChartMode.DONUT)) },
+                    onBarClick = { onEvent(StatisticsUiEvent.OnChartModeSelected(StatsChartMode.BAR)) }
                 )
             }
 
-            Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingLarge))
+            if (state.hasChartData) {
+                Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingLarge))
 
-            StatsLegendList(shares = state.activeShares)
+                TMobileChartLegend(entries = state.activeShares.map { share ->
+                    TMobileLegendEntry(
+                        color = share.memberColor.toComposeColor(),
+                        title = "${share.name} — ${share.percentage}% ",
+                        detail = "(${share.formattedValue})"
+                    )
+                })
+            }
 
             Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingLarge))
 
@@ -241,7 +254,7 @@ fun StatisticsScreenContent(
             Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingSmall))
 
             dataset.recentDays.forEachIndexed { index, dayItem ->
-                RecentDayCard(day = dayItem)
+                TMobileDaySummaryCard(dayItem.dateText, dayItem.totalText, dayItem.breakdownText)
                 if (index < dataset.recentDays.lastIndex) {
                     Spacer(modifier = Modifier.height(AppTheme.dimensions.cardSpacing))
                 }
@@ -314,262 +327,9 @@ private fun StatisticsPeriodDropdown(
     }
 }
 
-@Composable
-private fun FamilyDonutChart(
-    shares: List<MemberConsumptionShareUiModel>,
-    modifier: Modifier = Modifier
-) {
-    val orderedShares = remember(shares) {
-        val orange = shares.find { it.id == "child_2" }
-        val blue = shares.find { it.id == "child_1" }
-        val red = shares.find { it.id == "mom" }
-        val green = shares.find { it.id == "dad" }
-        val customOrder = listOfNotNull(orange, blue, red, green)
-        if (customOrder.size == shares.size) customOrder else shares
-    }
-
-    val segmentColors = orderedShares.map { it.memberColor.toComposeColor() }
-    val strokeWidth = AppTheme.dimensions.donutStrokeWidth
-    val donutDiameter = AppTheme.dimensions.donutSize
-    val labelRadiusDp = 96.dp
-    val initialStartAngle = 200f
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(AppTheme.dimensions.chartAreaHeight),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(
-            modifier = Modifier.size(donutDiameter)
-        ) {
-            val strokePx = strokeWidth.toPx()
-            val arcDiameter = size.minDimension - strokePx
-            val topLeftOffset = Offset(strokePx / 2f, strokePx / 2f)
-
-            val startAngles = FloatArray(orderedShares.size)
-            val sweepAngles = FloatArray(orderedShares.size)
-            var angleCursor = initialStartAngle
-            orderedShares.forEachIndexed { index, share ->
-                startAngles[index] = angleCursor
-                val sweep = share.fraction * 360f
-                sweepAngles[index] = sweep
-                angleCursor += sweep
-            }
-
-            orderedShares.indices.forEach { index ->
-                drawArc(
-                    color = segmentColors[index],
-                    startAngle = startAngles[index],
-                    sweepAngle = sweepAngles[index],
-                    useCenter = false,
-                    topLeft = topLeftOffset,
-                    size = Size(arcDiameter, arcDiameter),
-                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
-                )
-            }
-
-            if (orderedShares.isNotEmpty() && sweepAngles[0] > 12f) {
-                drawArc(
-                    color = segmentColors[0],
-                    startAngle = startAngles[0] + 8f,
-                    sweepAngle = sweepAngles[0] - 8f,
-                    useCenter = false,
-                    topLeft = topLeftOffset,
-                    size = Size(arcDiameter, arcDiameter),
-                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
-                )
-            }
-        }
-
-        var currentAngle = initialStartAngle
-        orderedShares.forEach { share ->
-            val fullSweep = share.fraction * 360f
-            val midAngleDeg = currentAngle + fullSweep / 2f
-            val midAngleRad = Math.toRadians(midAngleDeg.toDouble())
-
-            val offsetX = (cos(midAngleRad) * labelRadiusDp.value).dp
-            val offsetY = (sin(midAngleRad) * labelRadiusDp.value).dp
-
-            Text(
-                text = "${share.percentage}%",
-                style = AppTheme.typography.chartPercentLabel,
-                color = AppTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.offset {
-                    IntOffset(
-                        x = offsetX.roundToPx(),
-                        y = offsetY.roundToPx()
-                    )
-                }
-            )
-
-            currentAngle += fullSweep
-        }
-    }
-}
-
-@Composable
-private fun ChartModeToggle(
-    selectedMode: StatsChartMode,
-    onModeSelected: (StatsChartMode) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier
-            .height(44.dp)
-            .clip(AppTheme.shapes.pillShape)
-            .background(AppTheme.colorScheme.surface)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        val isDonut = selectedMode == StatsChartMode.DONUT
-        val donutIconColor = if (isDonut) {
-            AppTheme.colorScheme.onPrimary
-        } else {
-            AppTheme.colorScheme.onSurface.copy(alpha = 0.8f)
-        }
-
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(AppTheme.shapes.pillShape)
-                .background(if (isDonut) AppTheme.colorScheme.primary else Color.Transparent)
-                .clickable { onModeSelected(StatsChartMode.DONUT) },
-            contentAlignment = Alignment.Center
-        ) {
-            Canvas(modifier = Modifier.size(18.dp)) {
-                val strokePx = 2.2.dp.toPx()
-                val arcSize = size.minDimension - strokePx
-                val topLeft = Offset(strokePx / 2f, strokePx / 2f)
-                val segSweep = 64f
-                val gap = 26f
-
-                for (i in 0 until 4) {
-                    drawArc(
-                        color = donutIconColor,
-                        startAngle = -77f + i * (segSweep + gap),
-                        sweepAngle = segSweep,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = Size(arcSize, arcSize),
-                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
-                    )
-                }
-            }
-        }
-
-        val isBar = selectedMode == StatsChartMode.BAR
-        val barIconColor = if (isBar) {
-            AppTheme.colorScheme.onPrimary
-        } else {
-            AppTheme.colorScheme.onSurface.copy(alpha = 0.8f)
-        }
-
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(AppTheme.shapes.pillShape)
-                .background(if (isBar) AppTheme.colorScheme.primary else Color.Transparent)
-                .clickable { onModeSelected(StatsChartMode.BAR) },
-            contentAlignment = Alignment.Center
-        ) {
-            Canvas(modifier = Modifier.size(18.dp)) {
-                val barW = 2.2.dp.toPx()
-                val gap = 2.2.dp.toPx()
-                val totalW = barW * 4 + gap * 3
-                val startX = (size.width - totalW) / 2f
-                val corner = CornerRadius(1.dp.toPx(), 1.dp.toPx())
-                val ratios = floatArrayOf(0.35f, 0.56f, 0.76f, 0.96f)
-
-                ratios.forEachIndexed { idx, ratio ->
-                    val h = size.height * ratio
-                    val x = startX + idx * (barW + gap)
-                    drawRoundRect(
-                        color = barIconColor,
-                        topLeft = Offset(x, size.height - h),
-                        size = Size(barW, h),
-                        cornerRadius = corner
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StatsLegendList(
-    shares: List<MemberConsumptionShareUiModel>,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(AppTheme.dimensions.spacingSmall)
-    ) {
-        shares.forEach { share ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(AppTheme.dimensions.legendDotSize)
-                        .clip(AppTheme.shapes.pillShape)
-                        .background(share.memberColor.toComposeColor())
-                )
-                Spacer(modifier = Modifier.width(AppTheme.dimensions.spacingMedium))
-                Text(
-                    text = buildAnnotatedString {
-                        withStyle(SpanStyle(color = AppTheme.colorScheme.onSurface)) {
-                            append("${share.name} — ${share.percentage}% ")
-                        }
-                        withStyle(SpanStyle(color = AppTheme.colorScheme.onSurfaceVariant)) {
-                            append("(${share.formattedValue})")
-                        }
-                    },
-                    style = AppTheme.typography.legendItemText
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun RecentDayCard(
-    day: DayHistoryUiModel,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(AppTheme.shapes.alertCardShape)
-            .background(AppTheme.colorScheme.surface)
-            .padding(AppTheme.dimensions.dayCardInnerPadding)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = day.dateText,
-                style = AppTheme.typography.dayRowDate,
-                color = AppTheme.colorScheme.onSurface
-            )
-            Text(
-                text = day.totalText,
-                style = AppTheme.typography.dayRowTotal,
-                color = AppTheme.colorScheme.onSurface
-            )
-        }
-
-        Spacer(modifier = Modifier.height(AppTheme.dimensions.spacingTiny))
-
-        Text(
-            text = day.breakdownText,
-            style = AppTheme.typography.dayRowBreakdown,
-            color = AppTheme.colorScheme.onSurfaceVariant
-        )
-    }
+private fun List<MemberConsumptionShareUiModel>.inDonutOrder(): List<MemberConsumptionShareUiModel> {
+    val customOrder = listOf("child_2", "child_1", "mom", "dad").mapNotNull { id -> find { it.id == id } }
+    return if (customOrder.size == size) customOrder else this
 }
 
 @Preview(showBackground = true, backgroundColor = 0xFF1A1A1A, widthDp = 390, heightDp = 844)

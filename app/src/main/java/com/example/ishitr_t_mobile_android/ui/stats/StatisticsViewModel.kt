@@ -111,6 +111,12 @@ data class StatisticsUiState(
     val activePeriodBars: List<PeriodBarUiModel>
         get() = dataset.periodBars
 
+    val hasChartData: Boolean
+        get() = when (selectedChartMode) {
+            StatsChartMode.DONUT -> dataset.shares.any { it.fraction > 0f }
+            StatsChartMode.BAR -> activePeriodBars.any { it.totalRatio > 0f }
+        }
+
     val activeShares: List<MemberConsumptionShareUiModel>
         get() = if (selectedChartMode == StatsChartMode.BAR && activePeriodBars.isNotEmpty()) {
             activePeriodBars.find { it.id == selectedBarId }?.shares

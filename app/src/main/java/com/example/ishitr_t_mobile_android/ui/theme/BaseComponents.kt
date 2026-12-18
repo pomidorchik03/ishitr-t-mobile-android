@@ -5,8 +5,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -59,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -67,16 +71,24 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import kotlin.math.cos
+import kotlin.math.sin
 
 enum class UserRole(val title: String) {
     OWNER(title = "Владелец"),
@@ -1090,30 +1102,37 @@ fun TMobilePeriodStackedBarChart(
     chartHeight: Dp = AppTheme.dimensions.chartAreaHeight,
     maxBarHeight: Dp = 148.dp,
     barWidth: Dp = 32.dp,
-    unselectedBarColor: Color = AppTheme.colorScheme.secondary.copy(alpha = 0.28f)
+    unselectedBarColor: Color = AppTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
 ) {
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .height(chartHeight),
         contentAlignment = Alignment.BottomCenter
     ) {
+        if (bars.isEmpty()) return@BoxWithConstraints
+        val minSlotWidth = (if (bars.size > 7) 20.dp else 42.dp) * LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val chartWidth = maxOf(maxWidth, minSlotWidth * bars.size + 16.dp)
+        val scrollState = rememberScrollState()
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalScroll(scrollState, reverseScrolling = true)
+                .width(chartWidth)
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.Bottom
         ) {
             bars.forEach { bar ->
                 val isSelected = bar.id == selectedBarId
-                val barHeight = maxBarHeight * bar.totalRatio.coerceIn(0.15f, 1f)
+                val barHeight = if (bar.totalRatio > 0f) maxBarHeight * bar.totalRatio.coerceIn(0.04f, 1f) else 0.dp
 
                 Column(
                     modifier = Modifier
+                        .weight(1f)
                         .clip(AppTheme.shapes.actionIconShape)
                         .clickable { onBarClick(bar.id) }
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                        .padding(horizontal = 2.dp, vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Bottom
                 ) {
@@ -1153,6 +1172,9 @@ fun TMobilePeriodStackedBarChart(
                     Text(
                         text = bar.label,
                         style = AppTheme.typography.chartPercentLabel,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                         color = if (isSelected) {
                             AppTheme.colorScheme.onSurface
                         } else {
@@ -1367,6 +1389,166 @@ fun TMobileFormDialog(
             }
         }
     )
+}
+
+internal data class TMobileDonutSegment(val color: Color, val fraction: Float, val label: String)
+
+internal data class TMobileLegendEntry(val color: Color, val title: String, val detail: String)
+
+/** 23. Кольцевая диаграмма с подписями; порядок сегментов задаёт экран. */
+@Composable
+internal fun TMobileDonutChart(segments: List<TMobileDonutSegment>, modifier: Modifier = Modifier) {
+    val strokeWidth = AppTheme.dimensions.donutStrokeWidth
+    val donutDiameter = AppTheme.dimensions.donutSize
+    val labelRadiusDp = 96.dp
+    val initialStartAngle = 200f
+
+    Box(
+        modifier = modifier.fillMaxWidth().height(AppTheme.dimensions.chartAreaHeight),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.size(donutDiameter)) {
+            val strokePx = strokeWidth.toPx()
+            val arcDiameter = size.minDimension - strokePx
+            val topLeftOffset = Offset(strokePx / 2f, strokePx / 2f)
+            val style = Stroke(width = strokePx, cap = StrokeCap.Round)
+            var angleCursor = initialStartAngle
+            segments.forEach { segment ->
+                val sweep = segment.fraction * 360f
+                drawArc(segment.color, angleCursor, sweep, false, topLeftOffset,
+                    Size(arcDiameter, arcDiameter), style = style)
+                angleCursor += sweep
+            }
+            segments.firstOrNull()?.let { first ->
+                val sweep = first.fraction * 360f
+                if (sweep > 12f) {
+                    drawArc(first.color, initialStartAngle + 8f, sweep - 8f, false, topLeftOffset,
+                        Size(arcDiameter, arcDiameter), style = style)
+                }
+            }
+        }
+
+        var currentAngle = initialStartAngle
+        segments.forEach { segment ->
+            val fullSweep = segment.fraction * 360f
+            val midAngleRad = Math.toRadians((currentAngle + fullSweep / 2f).toDouble())
+            val offsetX = (cos(midAngleRad) * labelRadiusDp.value).dp
+            val offsetY = (sin(midAngleRad) * labelRadiusDp.value).dp
+            Text(
+                text = segment.label,
+                style = AppTheme.typography.chartPercentLabel,
+                color = AppTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.offset { IntOffset(offsetX.roundToPx(), offsetY.roundToPx()) }
+            )
+            currentAngle += fullSweep
+        }
+    }
+}
+
+/** 24. Переключатель между кольцевой и столбчатой диаграммами. */
+@Composable
+internal fun TMobileChartModeToggle(
+    isDonutSelected: Boolean,
+    onDonutClick: () -> Unit,
+    onBarClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.height(44.dp).clip(AppTheme.shapes.pillShape)
+            .background(AppTheme.colorScheme.surface).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TMobileChartModeButton(isDonutSelected, onDonutClick) { color ->
+            Canvas(Modifier.size(18.dp)) {
+                val strokePx = 2.2.dp.toPx()
+                val arcSize = size.minDimension - strokePx
+                val topLeft = Offset(strokePx / 2f, strokePx / 2f)
+                val segSweep = 64f
+                val gap = 26f
+                for (i in 0 until 4) {
+                    drawArc(color, -77f + i * (segSweep + gap), segSweep, false, topLeft,
+                        Size(arcSize, arcSize), style = Stroke(width = strokePx, cap = StrokeCap.Round))
+                }
+            }
+        }
+        TMobileChartModeButton(!isDonutSelected, onBarClick) { color ->
+            Canvas(Modifier.size(18.dp)) {
+                val barW = 2.2.dp.toPx()
+                val gap = 2.2.dp.toPx()
+                val totalW = barW * 4 + gap * 3
+                val startX = (size.width - totalW) / 2f
+                val corner = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+                val ratios = floatArrayOf(0.35f, 0.56f, 0.76f, 0.96f)
+                ratios.forEachIndexed { idx, ratio ->
+                    val h = size.height * ratio
+                    val x = startX + idx * (barW + gap)
+                    drawRoundRect(color, Offset(x, size.height - h), Size(barW, h), corner)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TMobileChartModeButton(selected: Boolean, onClick: () -> Unit, icon: @Composable (Color) -> Unit) {
+    val colors = AppTheme.colorScheme
+    Box(
+        modifier = Modifier.size(36.dp).clip(AppTheme.shapes.pillShape)
+            .background(if (selected) colors.primary else Color.Transparent)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        icon(if (selected) colors.onPrimary else colors.onSurface.copy(alpha = 0.8f))
+    }
+}
+
+/** 25. Легенда с цветными маркерами, основным и дополнительным текстом. */
+@Composable
+internal fun TMobileChartLegend(entries: List<TMobileLegendEntry>, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(AppTheme.dimensions.spacingSmall)
+    ) {
+        entries.forEach { entry ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(AppTheme.dimensions.legendDotSize).clip(AppTheme.shapes.pillShape).background(entry.color))
+                Spacer(Modifier.width(AppTheme.dimensions.spacingMedium))
+                Text(
+                    text = buildAnnotatedString {
+                        withStyle(SpanStyle(color = AppTheme.colorScheme.onSurface)) { append(entry.title) }
+                        withStyle(SpanStyle(color = AppTheme.colorScheme.onSurfaceVariant)) { append(entry.detail) }
+                    },
+                    style = AppTheme.typography.legendItemText
+                )
+            }
+        }
+    }
+}
+
+/** 26. Сводка за день: дата, итог и разбивка расхода. */
+@Composable
+internal fun TMobileDaySummaryCard(
+    dateText: String,
+    totalText: String,
+    breakdownText: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.fillMaxWidth().clip(AppTheme.shapes.alertCardShape)
+            .background(AppTheme.colorScheme.surface).padding(AppTheme.dimensions.dayCardInnerPadding)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(dateText, style = AppTheme.typography.dayRowDate, color = AppTheme.colorScheme.onSurface)
+            Text(totalText, style = AppTheme.typography.dayRowTotal, color = AppTheme.colorScheme.onSurface)
+        }
+        Spacer(Modifier.height(AppTheme.dimensions.spacingTiny))
+        Text(breakdownText, style = AppTheme.typography.dayRowBreakdown, color = AppTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 /** 27. Фильтр периода: кнопка с текущей подписью и списком вариантов. */
